@@ -1,0 +1,151 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="免费检查官网 AI 引用技术就绪度，并通过两个真实问题观察 DeepSeek 如何回答你的品牌。">
+  <title>GEO 免费诊断｜官网就绪度与品牌 AI 观察</title>
+  <link rel="stylesheet" href="/static/styles.css">
+  <script src="/static/app.js" defer></script>
+</head>
+<body>
+  <a class="skip-link" href="#diagnosis">跳到诊断表单</a>
+  <header class="site-header">
+    <a class="wordmark" href="/" aria-label="GEO 免费诊断首页"><span class="wordmark-mark">G</span><span>GEO / 证据优先</span></a>
+    <span class="header-note">真实扫描 · 原始证据 · 免费诊断</span>
+  </header>
+
+  <main>
+    <section class="hero" aria-labelledby="hero-title">
+      <div class="hero-copy">
+        <p class="kicker">AI 引用之前，先看证据</p>
+        <h1 id="hero-title">你的官网，<br>准备好被 AI 引用了吗？</h1>
+        <p class="hero-intro">检查官网的技术就绪度，再用两个真实问题观察 DeepSeek 如何谈及你的品牌。每项结果都保留来源、原文和边界。</p>
+      </div>
+      <aside class="hero-proof" aria-label="本次诊断包含">
+        <div class="proof-row"><span>01</span><div><strong>官网技术体检</strong><p>40 项检查与 12 个维度，定位影响机器读取和引用的具体问题。</p></div></div>
+        <div class="proof-row"><span>02</span><div><strong>品牌双问观察</strong><p>一个品类需求问题、一个品牌认知问题，完整保留真实回答。</p></div></div>
+        <div class="proof-row"><span>03</span><div><strong>同源报告</strong><p>网页、JSON、Word 与 PDF 使用同一次运行证据，不重新采样。</p></div></div>
+      </aside>
+    </section>
+
+    <section class="diagnosis-layout" id="diagnosis" aria-labelledby="form-title">
+      <div class="form-intro">
+        <p class="section-index">开始诊断</p>
+        <h2 id="form-title">一个网站，两类事实。</h2>
+        <p>就绪度回答“页面是否具备被引用的技术条件”；品牌观察回答“模型在这两个问题里如何回答”。两者不混算，也不用来预测客户或收入。</p>
+        <div class="quiet-note">
+          <strong>品牌检测为可选实测</strong>
+          <p>未配置真实模型时，官网体检仍可独立使用。任何情况下都不以模拟答案替代真实结果。</p>
+        </div>
+      </div>
+
+      <form id="audit-form" class="audit-form" novalidate>
+        <div class="field-grid">
+          <div class="field field-wide">
+            <label for="website">官网地址 <span aria-hidden="true">*</span></label>
+            <input id="website" name="website_url" type="text" inputmode="url" autocomplete="url" placeholder="例如：yourcompany.com" required maxlength="2048" aria-describedby="website-help">
+            <small id="website-help">仅检测你有权测试的公开网站；网址会发送给 LLMention。</small>
+          </div>
+          <div class="field">
+            <label for="brand">企业 / 品牌名称 <span aria-hidden="true">*</span></label>
+            <input id="brand" name="brand" type="text" autocomplete="organization" placeholder="用于报告与品牌提问" required maxlength="100">
+          </div>
+          <div class="field">
+            <label for="industry">所属行业</label>
+            <select id="industry" name="industry">
+              <option value="manufacturing">工业制造 / OEM</option>
+              <option value="technology">软件 / 科技服务</option>
+              <option value="consumer">消费品牌 / 零售</option>
+              <option value="professional">专业服务 / B2B</option>
+              <option value="generic" selected>其他行业</option>
+            </select>
+          </div>
+          <div class="field field-wide" id="custom-industry-wrap" hidden>
+            <label for="custom-industry">请填写具体行业或品类</label>
+            <input id="custom-industry" type="text" maxlength="60" placeholder="例如：工业传感器、AI 音箱、企业管理软件">
+          </div>
+          <div class="field field-wide">
+            <label for="aliases">品牌别名 <span class="optional">选填</span></label>
+            <input id="aliases" type="text" maxlength="800" placeholder="多个别名用逗号分隔，避免同名主体误判">
+            <small>最多 8 个；仅用于判断本次回答是否提到你的品牌。</small>
+          </div>
+        </div>
+
+        <label class="check-row" for="include-ai">
+          <input id="include-ai" type="checkbox" checked>
+          <span><strong>同时进行真实品牌双问检测</strong><small>品牌名与两个问题会发送给 DeepSeek；产生少量模型调用费用。</small></span>
+        </label>
+        <label class="check-row" for="privacy">
+          <input id="privacy" type="checkbox" required>
+          <span>我已阅读并同意 <button class="text-button" type="button" data-dialog="privacy-dialog">数据使用说明</button>，理解官网就绪度不等于 AI 提及或业务效果。</span>
+        </label>
+        <button class="primary-button" id="submit-button" type="submit">开始免费诊断 <span aria-hidden="true">↗</span></button>
+        <p class="form-footnote">无需留联系方式即可查看和下载完整报告。结果默认保留 30 天。</p>
+        <div id="form-error" class="error-message" role="alert" hidden></div>
+      </form>
+    </section>
+
+    <section id="progress" class="progress-section" aria-live="polite" hidden>
+      <div class="progress-marker" aria-hidden="true"></div>
+      <div><h2>正在获取真实结果</h2><p id="progress-text">正在检查官网，并按选择执行两项品牌观察。通常需要 30–120 秒，请勿重复提交。</p></div>
+    </section>
+
+    <section id="results" class="results" aria-labelledby="result-title" hidden>
+      <header class="results-header">
+        <div><p class="section-index">诊断快照</p><h2 id="result-title">结果与下一步</h2><p id="result-subject"></p></div>
+        <div class="run-meta"><span id="run-id"></span><span id="run-time"></span></div>
+      </header>
+
+      <section class="website-result" aria-labelledby="website-title">
+        <div class="section-heading"><div><p class="section-index">第一部分 / 官网技术就绪度</p><h2 id="website-title">影响 AI 读取与引用的技术问题</h2></div><span id="website-source" class="source-tag"></span></div>
+        <div id="website-summary" class="website-summary"></div>
+        <div id="website-recommendations" class="recommendations"></div>
+        <details class="detail-block"><summary>查看全部检查维度</summary><div id="website-dimensions" class="dimension-grid"></div></details>
+        <details class="detail-block"><summary>查看上游问题与证据</summary><div id="website-issues"></div></details>
+      </section>
+
+      <section class="brand-result" aria-labelledby="brand-title">
+        <div class="section-heading"><div><p class="section-index">第二部分 / 品牌双问观察</p><h2 id="brand-title">模型实际回答，而非推测分数</h2></div><span class="source-tag">DeepSeek / 单次快照</span></div>
+        <p class="section-description">品类需求与品牌认知分开呈现。单次回答只代表本次观察，不代表其他平台、整体提及率或稳定排名。</p>
+        <div id="brand-observations"></div>
+      </section>
+
+      <section class="delivery-section" aria-labelledby="delivery-title">
+        <div><p class="section-index">带走这次证据</p><h2 id="delivery-title">同一次运行，同一份报告。</h2><p>所有格式均来自当前 run_id，不会在下载时重新调用模型。</p></div>
+        <div class="download-actions" aria-label="下载报告">
+          <button type="button" class="secondary-button" data-export="docx">下载 Word</button>
+          <button type="button" class="secondary-button" data-export="pdf">下载 PDF</button>
+          <button type="button" class="secondary-button" data-export="json">下载原始 JSON</button>
+        </div>
+        <p id="export-status" class="inline-status" aria-live="polite"></p>
+      </section>
+
+      <section class="lead-section" aria-labelledby="lead-title">
+        <div class="lead-copy"><p class="section-index">需要人工拆解？</p><h2 id="lead-title">把问题交给顾问，不必先留下电话。</h2><p>如果你希望进一步讨论修复顺序，可自愿留下邮箱。姓名和联系方式不会进入模型或公开报告，咨询记录默认保留 90 天。</p></div>
+        <form id="lead-form" class="lead-form">
+          <div class="field"><label for="lead-name">姓名</label><input id="lead-name" required maxlength="80" autocomplete="name"></div>
+          <div class="field"><label for="lead-email">工作邮箱</label><input id="lead-email" type="email" required maxlength="254" autocomplete="email" placeholder="name@company.com"></div>
+          <div class="field"><label for="lead-question">最想解决的问题 <span class="optional">选填</span></label><textarea id="lead-question" maxlength="1000" rows="3" placeholder="例如：先修哪一项？如何安排复测？"></textarea></div>
+          <label class="check-row" for="lead-privacy"><input id="lead-privacy" type="checkbox" required><span>同意为本次咨询保存以上信息，并已阅读 <button class="text-button" type="button" data-dialog="privacy-dialog">隐私说明</button>。</span></label>
+          <button class="primary-button" type="submit">提交免费咨询</button>
+          <p id="lead-status" class="inline-status" aria-live="polite"></p>
+        </form>
+      </section>
+      <section class="limitations"><h2>读懂这份诊断</h2><ul id="limitations-list"></ul></section>
+      <details class="danger-zone"><summary>报告管理</summary><p>删除后，本次诊断及其咨询记录将无法恢复。</p><button id="delete-report" class="danger-button" type="button">删除本次诊断数据</button><p id="delete-status" class="inline-status" aria-live="polite"></p></details>
+    </section>
+  </main>
+
+  <footer class="site-footer"><span>GEO / 证据优先</span><button class="text-button" type="button" data-dialog="privacy-dialog">数据与隐私</button><span>不承诺排名，不换算收入。</span></footer>
+
+  <dialog id="privacy-dialog" aria-labelledby="privacy-title">
+    <div class="dialog-heading"><h2 id="privacy-title">数据使用与隐私说明</h2><button class="dialog-close" type="button" aria-label="关闭隐私说明">×</button></div>
+    <h3>我们处理什么</h3><p>你提交的公开网址、品牌名、行业与别名用于生成诊断。官网地址发送给 LLMention；选择品牌检测时，品牌名与问题发送给 DeepSeek。请只提交有权测试的公开网站。</p>
+    <h3>结果如何保存</h3><p>扫描结果、真实回答与引用保存在本地 SQLite，默认 30 天后删除。访问凭证只以哈希形式保存；请勿公开分享管理令牌。你可以在本页删除自己的诊断数据。</p>
+    <h3>咨询信息</h3><p>只有你在结果后主动提交咨询时，才保存姓名、邮箱和问题，默认 90 天后删除。它们不会发送给模型，也不会出现在公开报告中。当前版本由本地服务运营者处理线索，没有自动发送邮件或接入外部 CRM。</p>
+    <h3>测量边界</h3><p>官网检查是技术就绪度，不是 AI 提及证明；品牌双问是 DeepSeek 单次 API 快照，不是 App 全量结果、行业排名或获客预测。模型回答与链接可能出错，应独立核验。</p>
+    <p class="privacy-version">隐私版本：2026-11-24.v1</p>
+  </dialog>
+</body>
+</html>
