@@ -1,0 +1,453 @@
+{
+  "reachable": true,
+  "status": 200,
+  "scheme": "https",
+  "browserStatus": null,
+  "scoreBasis": "homepage",
+  "truncated": false,
+  "score": 16,
+  "grade": "F",
+  "gradeLabel": "Critical readiness — most of what a citation needs is missing",
+  "dimensions": [
+    {
+      "id": "ai-crawler-access",
+      "label": "AI Crawler Access",
+      "weight": 16,
+      "score": 59,
+      "earned": 10,
+      "possible": 17,
+      "applicableWeight": 16,
+      "rationale": "If the crawler cannot read the page, nothing else on this list can matter. Weighted highest for that reason."
+    },
+    {
+      "id": "machine-readability",
+      "label": "Machine Readability",
+      "weight": 12,
+      "score": 0,
+      "earned": 0,
+      "possible": 12,
+      "applicableWeight": 12,
+      "rationale": "JSON-LD is how a model binds your brand name, domain and product into one entity instead of guessing."
+    },
+    {
+      "id": "content-depth",
+      "label": "Content Depth",
+      "weight": 11,
+      "score": 0,
+      "earned": 0,
+      "possible": 11,
+      "applicableWeight": 11,
+      "rationale": "Generative engines select sources that answer a question thoroughly. Thin pages are rarely retrievable."
+    },
+    {
+      "id": "citability",
+      "label": "Citability & Evidence",
+      "weight": 11,
+      "score": 0,
+      "earned": 0,
+      "possible": 11,
+      "applicableWeight": 11,
+      "rationale": "Statistics, quotations and cited sources are the highest-leverage additions in the published GEO research."
+    },
+    {
+      "id": "answer-readiness",
+      "label": "Answer Readiness",
+      "weight": 10,
+      "score": 0,
+      "earned": 0,
+      "possible": 10,
+      "applicableWeight": 10,
+      "rationale": "Answers are extracted as spans. Question-shaped headings with an immediate answer are the easiest to lift."
+    },
+    {
+      "id": "trust-authority",
+      "label": "Trust & Authority",
+      "weight": 10,
+      "score": 20,
+      "earned": 2,
+      "possible": 10,
+      "applicableWeight": 10,
+      "rationale": "E-E-A-T signals decide whether a model treats a claim as safe to repeat."
+    },
+    {
+      "id": "semantic-structure",
+      "label": "Semantic Structure",
+      "weight": 8,
+      "score": 13,
+      "earned": 1,
+      "possible": 8,
+      "applicableWeight": 8,
+      "rationale": "Heading hierarchy and landmark elements are how a parser finds section boundaries at all."
+    },
+    {
+      "id": "metadata",
+      "label": "Metadata & Discoverability",
+      "weight": 7,
+      "score": 14,
+      "earned": 1,
+      "possible": 7,
+      "applicableWeight": 7,
+      "rationale": "Title, description and canonical control what a search or answer surface shows about the page."
+    },
+    {
+      "id": "llms-txt",
+      "label": "AI Context Files",
+      "weight": 5,
+      "score": 0,
+      "earned": 0,
+      "possible": 6,
+      "applicableWeight": 5,
+      "rationale": "A cheap, optional signal. Deliberately weighted low because the evidence for it is weak."
+    },
+    {
+      "id": "freshness",
+      "label": "Freshness",
+      "weight": 5,
+      "score": 40,
+      "earned": 2,
+      "possible": 5,
+      "applicableWeight": 5,
+      "rationale": "Dated content is deprioritised in generated answers, and an unlabelled page has no date at all."
+    },
+    {
+      "id": "multilingual",
+      "label": "International Readiness",
+      "weight": 3,
+      "score": 0,
+      "earned": 0,
+      "possible": 1,
+      "applicableWeight": 3,
+      "rationale": "Language and region markup decides which language market a page can be retrieved in."
+    },
+    {
+      "id": "delivery",
+      "label": "Delivery & Mobile",
+      "weight": 2,
+      "score": 50,
+      "earned": 1,
+      "possible": 2,
+      "applicableWeight": 2,
+      "rationale": "A slow or non-mobile-readable page is dropped before any content analysis happens."
+    }
+  ],
+  "checksRun": 40,
+  "checksPassed": 5,
+  "pageType": "homepage",
+  "checksNotApplicable": 1,
+  "issues": [
+    {
+      "id": "robots-present",
+      "category": "AI Crawler Access",
+      "title": "robots.txt is not served",
+      "severity": "high",
+      "summary": "The request for /robots.txt did not return a readable response.",
+      "recommendation": "Publish robots.txt. With no robots.txt every crawler is permitted by default, so this is a policy gap rather than a block.",
+      "evidence": "The request for /robots.txt did not return a readable response."
+    },
+    {
+      "id": "robots-sitemap",
+      "category": "AI Crawler Access",
+      "title": "No sitemap declared in robots.txt",
+      "severity": "high",
+      "summary": "robots.txt is unavailable, so it cannot declare a sitemap.",
+      "recommendation": "Publish robots.txt with a Sitemap: line pointing at your sitemap.",
+      "evidence": "robots.txt is unavailable, so it cannot declare a sitemap."
+    },
+    {
+      "id": "sitemap-valid",
+      "category": "AI Crawler Access",
+      "title": "sitemap.xml not found",
+      "severity": "high",
+      "summary": "The request for /sitemap.xml returned nothing usable.",
+      "recommendation": "Publish a sitemap so crawlers can discover pages without guessing.",
+      "evidence": "The request for /sitemap.xml returned nothing usable."
+    },
+    {
+      "id": "content-signal",
+      "category": "AI Crawler Access",
+      "title": "No content policy in robots.txt",
+      "severity": "high",
+      "summary": "robots.txt has no Content-Signal directive.",
+      "recommendation": "Add a line such as: Content-Signal: search=yes, ai-input=yes, ai-train=no. Early adoption and weighted low, but it states your position in the one file every crawler already reads.",
+      "evidence": "robots.txt has no Content-Signal directive."
+    },
+    {
+      "id": "jsonld-valid",
+      "category": "Machine Readability",
+      "title": "No valid JSON-LD found",
+      "severity": "high",
+      "summary": "No application/ld+json script found.",
+      "recommendation": "Add a JSON-LD @graph with Organization and WebSite nodes.",
+      "evidence": "No application/ld+json script found."
+    },
+    {
+      "id": "jsonld-entity",
+      "category": "Machine Readability",
+      "title": "No Organization or WebSite node",
+      "severity": "high",
+      "summary": "No schema types detected.",
+      "recommendation": "Declare an Organization node with a stable @id and a sameAs list.",
+      "evidence": "No schema types detected."
+    },
+    {
+      "id": "jsonld-content",
+      "category": "Machine Readability",
+      "title": "No content-type schema",
+      "severity": "high",
+      "summary": "None of FAQPage, Article, HowTo, Product, SoftwareApplication or BreadcrumbList were found.",
+      "recommendation": "Mark up the page type so engines know what the page is.",
+      "evidence": "None of FAQPage, Article, HowTo, Product, SoftwareApplication or BreadcrumbList were found."
+    },
+    {
+      "id": "word-count",
+      "category": "Content Depth",
+      "title": "Thin body text",
+      "severity": "high",
+      "summary": "Only 27 words of visible text.",
+      "recommendation": "Expand to at least 800 words of specific, non-repetitive content.",
+      "evidence": "Only 27 words of visible text."
+    },
+    {
+      "id": "sections",
+      "category": "Content Depth",
+      "title": "Content is not sectioned",
+      "severity": "high",
+      "summary": "0 H2 sections found.",
+      "recommendation": "Add H2 sections that each answer one question.",
+      "evidence": "0 H2 sections found."
+    },
+    {
+      "id": "extractables",
+      "category": "Content Depth",
+      "title": "No lists or tables",
+      "severity": "high",
+      "summary": "Neither list nor table markup found.",
+      "recommendation": "Convert comparisons and steps into lists or tables.",
+      "evidence": "Neither list nor table markup found."
+    },
+    {
+      "id": "statistics",
+      "category": "Citability & Evidence",
+      "title": "No quantified claims",
+      "severity": "high",
+      "summary": "No percentages, currency amounts or multipliers found in the body text.",
+      "recommendation": "Add concrete numbers to your claims; unsupported assertions are rarely quoted.",
+      "evidence": "No percentages, currency amounts or multipliers found in the body text."
+    },
+    {
+      "id": "quotations",
+      "category": "Citability & Evidence",
+      "title": "No quotations",
+      "severity": "high",
+      "summary": "No <blockquote> element found.",
+      "recommendation": "Quoting a named expert is one of the highest-yield additions in the published research.",
+      "evidence": "No <blockquote> element found."
+    },
+    {
+      "id": "authority-citations",
+      "category": "Citability & Evidence",
+      "title": "No authoritative external citations",
+      "severity": "high",
+      "summary": "No links to academic, government or established documentation domains were found.",
+      "recommendation": "Cite the primary sources behind your claims and link to them.",
+      "evidence": "No links to academic, government or established documentation domains were found."
+    },
+    {
+      "id": "canonical",
+      "category": "Citability & Evidence",
+      "title": "No canonical URL",
+      "severity": "high",
+      "summary": "No rel=canonical link found.",
+      "recommendation": "Declare a canonical URL so duplicates do not split the signal.",
+      "evidence": "No rel=canonical link found."
+    },
+    {
+      "id": "qa-headings",
+      "category": "Answer Readiness",
+      "title": "No question-shaped headings",
+      "severity": "high",
+      "summary": "None of the 0 H2 headings read as a question.",
+      "recommendation": "Engines retrieve spans that match a question. Label-style headings give them nothing to match.",
+      "evidence": "None of the 0 H2 headings read as a question."
+    },
+    {
+      "id": "faq",
+      "category": "Answer Readiness",
+      "title": "No explicit question-and-answer block",
+      "severity": "high",
+      "summary": "Neither FAQPage schema nor disclosure-based Q&A was found.",
+      "recommendation": "Add 5-10 question/answer pairs and mark them up as FAQPage.",
+      "evidence": "Neither FAQPage schema nor disclosure-based Q&A was found."
+    },
+    {
+      "id": "answer-first",
+      "category": "Answer Readiness",
+      "title": "No heading is followed by a paragraph",
+      "severity": "high",
+      "summary": "Fewer than three heading/paragraph pairs were found.",
+      "recommendation": "Structure sections as heading, then an immediate one-sentence answer, then detail.",
+      "evidence": "Fewer than three heading/paragraph pairs were found."
+    },
+    {
+      "id": "about-contact",
+      "category": "Trust & Authority",
+      "title": "No About or Contact path",
+      "severity": "high",
+      "summary": "Neither an about-style nor a contact-style link was found.",
+      "recommendation": "Link an about page and a contact route so the publisher is identifiable.",
+      "evidence": "Neither an about-style nor a contact-style link was found."
+    },
+    {
+      "id": "author",
+      "category": "Trust & Authority",
+      "title": "No authorship signal",
+      "severity": "high",
+      "summary": "No Person node, author property, rel=author or visible byline found.",
+      "recommendation": "Attribute content to a named person or organisation.",
+      "evidence": "No Person node, author property, rel=author or visible byline found."
+    },
+    {
+      "id": "sameas",
+      "category": "Trust & Authority",
+      "title": "Entity is not cross-referenced",
+      "severity": "high",
+      "summary": "No sameAs list found in JSON-LD.",
+      "recommendation": "Add a sameAs list of profiles so the brand resolves to one entity.",
+      "evidence": "No sameAs list found in JSON-LD."
+    },
+    {
+      "id": "h1-single",
+      "category": "Semantic Structure",
+      "title": "No H1 on the page",
+      "severity": "high",
+      "summary": "No <h1> element found.",
+      "recommendation": "Add a single H1 that states what the page is about.",
+      "evidence": "No <h1> element found."
+    },
+    {
+      "id": "no-js-dependency",
+      "category": "Semantic Structure",
+      "title": "Main content is not in the HTML",
+      "severity": "high",
+      "summary": "Only 27 words in the raw response.",
+      "recommendation": "Crawlers do not execute JavaScript. Server-render the content you want cited.",
+      "evidence": "Only 27 words in the raw response."
+    },
+    {
+      "id": "description",
+      "category": "Metadata & Discoverability",
+      "title": "No meta description",
+      "severity": "high",
+      "summary": "No meta description found.",
+      "recommendation": "Write a description that states what the page answers.",
+      "evidence": "No meta description found."
+    },
+    {
+      "id": "opengraph",
+      "category": "Metadata & Discoverability",
+      "title": "No Open Graph tags",
+      "severity": "high",
+      "summary": "No og: properties found.",
+      "recommendation": "Add Open Graph tags so shared links render properly.",
+      "evidence": "No og: properties found."
+    },
+    {
+      "id": "html-lang",
+      "category": "Metadata & Discoverability",
+      "title": "No document language",
+      "severity": "high",
+      "summary": "No lang attribute on <html>.",
+      "recommendation": "Declare the language so the page can be retrieved in the right market.",
+      "evidence": "No lang attribute on <html>."
+    },
+    {
+      "id": "llms-txt",
+      "category": "AI Context Files",
+      "title": "No /llms.txt found",
+      "severity": "high",
+      "summary": "The request for /llms.txt returned nothing usable.",
+      "recommendation": "Optional, and weighted low here for that reason - but cheap to add. See the llms.txt guide.",
+      "evidence": "The request for /llms.txt returned nothing usable."
+    },
+    {
+      "id": "ai-context-robots",
+      "category": "AI Context Files",
+      "title": "No crawler policy published",
+      "severity": "high",
+      "summary": "robots.txt could not be read, or returned an empty body.",
+      "recommendation": "Publish robots.txt stating which crawlers are welcome.",
+      "evidence": "robots.txt could not be read, or returned an empty body."
+    },
+    {
+      "id": "markdown-alternate",
+      "category": "AI Context Files",
+      "title": "No markdown alternate",
+      "severity": "high",
+      "summary": "No <link rel=\"alternate\" type=\"text/markdown\"> in the document head.",
+      "recommendation": "Publish a markdown version of the page and point at it with <link rel=\"alternate\" type=\"text/markdown\" href=\"...\">, so an agent can fetch the content without the chrome around it.",
+      "evidence": "No <link rel=\"alternate\" type=\"text/markdown\"> in the document head."
+    },
+    {
+      "id": "copyright-year",
+      "category": "Freshness",
+      "title": "No current year on the page",
+      "severity": "high",
+      "summary": "The year 2026 does not appear in the visible text.",
+      "recommendation": "Update the site so a current year is visible; stale date signals suppress generated-answer selection.",
+      "evidence": "The year 2026 does not appear in the visible text."
+    },
+    {
+      "id": "lang-region",
+      "category": "International Readiness",
+      "title": "No region-specific locale",
+      "severity": "high",
+      "summary": "No language tag carrying a region subtag was found in <html lang>, og:locale or hreflang.",
+      "recommendation": "Declare a region where it matters, for example lang=\"en-GB\", og:locale=\"en_GB\" or hreflang=\"de-AT\".",
+      "evidence": "No language tag carrying a region subtag was found in <html lang>, og:locale or hreflang."
+    },
+    {
+      "id": "viewport",
+      "category": "Delivery & Mobile",
+      "title": "No viewport meta tag",
+      "severity": "high",
+      "summary": "No viewport declaration found.",
+      "recommendation": "Add a viewport meta tag so the page renders on mobile.",
+      "evidence": "No viewport declaration found."
+    },
+    {
+      "id": "landmarks",
+      "category": "Semantic Structure",
+      "title": "Few semantic landmarks",
+      "severity": "medium",
+      "summary": "Found: none.",
+      "recommendation": "Use main, article, section, header, nav and footer so parsers can find section boundaries.",
+      "evidence": "Found: none."
+    },
+    {
+      "id": "title",
+      "category": "Metadata & Discoverability",
+      "title": "Title length is outside the useful range",
+      "severity": "medium",
+      "summary": "14 characters: \"Example Domain\".",
+      "recommendation": "Aim for 15-65 characters so the title is not truncated in results.",
+      "evidence": "14 characters: \"Example Domain\"."
+    },
+    {
+      "id": "date-machine",
+      "category": "Freshness",
+      "title": "Only the HTTP header carries a date",
+      "severity": "medium",
+      "summary": "Last-Modified: Tue, 24 Nov 2026 17:35:01 GMT.",
+      "recommendation": "Also declare dateModified in structured data; headers are not shown to readers.",
+      "evidence": "Last-Modified: Tue, 24 Nov 2026 17:35:01 GMT."
+    }
+  ],
+  "metrics": {
+    "crawlability": 59,
+    "understandability": 13,
+    "answerReadiness": 0,
+    "citability": 0,
+    "trustAuthority": 20,
+    "contentDepth": 0
+  }
+}

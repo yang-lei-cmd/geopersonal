@@ -1,0 +1,66 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <title>GEO 审计报告 - {{ domain }}</title>
+    <style>
+        body { font-family: 'Microsoft YaHei', Arial, sans-serif; padding: 40px; line-height: 1.6; }
+        .header { text-align: center; border-bottom: 3px solid #6366f1; padding-bottom: 20px; margin-bottom: 30px; }
+        .score-box { background: #f8fafc; padding: 20px; border-radius: 10px; margin: 20px 0; text-align: center; }
+        .score-big { font-size: 72px; font-weight: bold; color: #6366f1; }
+        .grade-badge { display: inline-block; padding: 8px 24px; border-radius: 20px; color: white; font-size: 24px; font-weight: bold; margin-top: 10px; }
+        table { width: 100%; border-collapse: collapse; margin: 20px 0; }
+        th, td { padding: 12px; text-align: left; border-bottom: 1px solid #e2e8f0; }
+        th { background: #f1f5f9; font-weight: 600; }
+        .issue { background: #fef2f2; border-left: 4px solid #ef4444; padding: 15px; margin: 10px 0; }
+        .footer { margin-top: 40px; padding-top: 20px; border-top: 1px solid #e2e8f0; font-size: 12px; color: #64748b; text-align: center; }
+    </style>
+</head>
+<body>
+    <div class="header">
+        <h1>🔍 GEO 健康度审计报告</h1>
+        <p>Powered by LLMention GEO Scanner · KDD 2024 Research</p>
+    </div>
+    
+    <div class="score-box">
+        <div style="font-size: 14px; color: #64748b;">综合得分</div>
+        <div class="score-big">{{ score }}</div>
+        <div>/100</div>
+        <div class="grade-badge" style="background: {{ grade_color }}">等级 {{ grade }}</div>
+        <p style="margin-top: 15px; color: #64748b;">
+            检查通过率: {{ checks_passed }} / {{ checks_run }} 项规则
+        </p>
+    </div>
+    
+    <h2>📊 12 维度分析</h2>
+    <table>
+        <thead>
+            <tr><th>维度</th><th>权重</th><th>得分</th><th>评级</th></tr>
+        </thead>
+        <tbody>
+            {% for dim in dimensions %}
+            <tr>
+                <td>{{ dim.label }}</td>
+                <td>{{ dim.weight }}%</td>
+                <td>{{ dim.earned }} / {{ dim.possible }}</td>
+                <td>{% if dim.earned >= dim.possible * 0.8 %}✅ 优秀{% elif dim.earned >= dim.possible * 0.5 %}⚠️ 待改善{% else %}❌ 需修复{% endif %}</td>
+            </tr>
+            {% endfor %}
+        </tbody>
+    </table>
+    
+    <h2>⚠️ 关键问题（Top 10）</h2>
+    {% for issue in issues[:10] %}
+    <div class="issue">
+        <strong>{{ issue.label }}</strong>
+        <p>{{ issue.evidence }}</p>
+        <a href="{{ issue.fix_link }}">📖 修复指南</a>
+    </div>
+    {% endfor %}
+    
+    <div class="footer">
+        <p>本报告由 GEO 健康度扫描系统自动生成 | 扫描时间: {{ scan_time }}</p>
+        <p>数据来源: LLMention GEO Scanner (https://llmention-geo.com)</p>
+    </div>
+</body>
+</html>

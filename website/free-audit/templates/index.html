@@ -1,0 +1,482 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>GEO 健康度扫描 | 免费体检网站 AI 就绪度</title>
+    <style>
+        :root {
+            --primary: #6366f1;
+            --primary-dark: #4f46e5;
+            --success: #22c55e;
+            --warning: #eab308;
+            --danger: #ef4444;
+            --gray-50: #f8fafc;
+            --gray-100: #f1f5f9;
+            --gray-200: #e2e8f0;
+            --gray-600: #475569;
+            --gray-800: #1e293b;
+        }
+        * { box-sizing: border-box; margin: 0; padding: 0; }
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            min-height: 100vh;
+            color: var(--gray-800);
+        }
+        .container { max-width: 800px; margin: 0 auto; padding: 40px 20px; }
+        
+        /* Header */
+        .header { text-align: center; margin-bottom: 40px; }
+        .header h1 { color: white; font-size: 2.5rem; font-weight: 700; margin-bottom: 12px; }
+        .header p { color: rgba(255,255,255,0.9); font-size: 1.1rem; }
+        
+        /* Card */
+        .card {
+            background: white;
+            border-radius: 16px;
+            padding: 40px;
+            box-shadow: 0 20px 60px rgba(0,0,0,0.3);
+        }
+        
+        /* Form */
+        .form-group { margin-bottom: 24px; }
+        .form-group label {
+            display: block;
+            font-weight: 600;
+            margin-bottom: 8px;
+            color: var(--gray-800);
+        }
+        .form-group input {
+            width: 100%;
+            padding: 14px 16px;
+            border: 2px solid var(--gray-200);
+            border-radius: 10px;
+            font-size: 16px;
+            transition: border-color 0.2s;
+        }
+        .form-group input:focus {
+            outline: none;
+            border-color: var(--primary);
+        }
+        .form-group input::placeholder { color: #94a3b8; }
+        
+        .row { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+        
+        /* Button */
+        .btn-primary {
+            width: 100%;
+            padding: 16px 24px;
+            background: linear-gradient(135deg, var(--primary) 0%, var(--primary-dark) 100%);
+            color: white;
+            border: none;
+            border-radius: 10px;
+            font-size: 18px;
+            font-weight: 600;
+            cursor: pointer;
+            transition: transform 0.2s, box-shadow 0.2s;
+        }
+        .btn-primary:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 8px 25px rgba(99, 102, 241, 0.4);
+        }
+        .btn-primary:disabled {
+            opacity: 0.6;
+            cursor: not-allowed;
+            transform: none;
+        }
+        
+        /* Result Section */
+        .result-section {
+            display: none;
+            margin-top: 40px;
+            border-top: 2px solid var(--gray-100);
+            padding-top: 40px;
+        }
+        .result-section.active { display: block; }
+        
+        .score-circle {
+            width: 160px;
+            height: 160px;
+            border-radius: 50%;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            margin: 0 auto 30px;
+            color: white;
+            font-weight: 700;
+        }
+        .score-circle .score { font-size: 48px; line-height: 1; }
+        .score-circle .grade { font-size: 24px; margin-top: 4px; }
+        .score-circle .label { font-size: 12px; opacity: 0.9; margin-top: 8px; }
+        
+        .dimensions-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
+            gap: 16px;
+            margin-bottom: 30px;
+        }
+        .dimension-card {
+            background: var(--gray-50);
+            border-radius: 10px;
+            padding: 16px;
+            border-left: 4px solid var(--gray-200);
+        }
+        .dimension-card.pass { border-left-color: var(--success); }
+        .dimension-card.warn { border-left-color: var(--warning); }
+        .dimension-card.fail { border-left-color: var(--danger); }
+        .dimension-card h4 { font-size: 14px; color: var(--gray-600); margin-bottom: 4px; }
+        .dimension-card .dim-score { font-size: 24px; font-weight: 700; }
+        .dimension-card .dim-weight { font-size: 12px; color: #94a3b8; }
+        
+        .issues-list { margin-bottom: 30px; }
+        .issue-item {
+            background: var(--gray-50);
+            border-radius: 8px;
+            padding: 16px;
+            margin-bottom: 12px;
+            border-left: 4px solid var(--warning);
+        }
+        .issue-item.error { border-left-color: var(--danger); }
+        .issue-item.warning { border-left-color: var(--warning); }
+        .issue-item.info { border-left-color: var(--primary); }
+        .issue-item h4 { font-size: 15px; margin-bottom: 4px; }
+        .issue-item p { font-size: 13px; color: var(--gray-600); }
+        .issue-item a { color: var(--primary); text-decoration: none; font-size: 13px; }
+        .issue-item a:hover { text-decoration: underline; }
+        
+        /* CTA Section */
+        .cta-section {
+            background: linear-gradient(135deg, #1e293b 0%, #334155 100%);
+            border-radius: 12px;
+            padding: 30px;
+            color: white;
+            text-align: center;
+            margin-top: 30px;
+        }
+        .cta-section h3 { font-size: 20px; margin-bottom: 12px; }
+        .cta-section p { opacity: 0.8; margin-bottom: 20px; }
+        .cta-btn {
+            display: inline-block;
+            padding: 12px 32px;
+            background: var(--primary);
+            color: white;
+            border-radius: 8px;
+            text-decoration: none;
+            font-weight: 600;
+        }
+        .cta-btn:hover { background: var(--primary-dark); }
+        
+        /* Loading */
+        .loading {
+            display: none;
+            text-align: center;
+            padding: 40px;
+        }
+        .loading.active { display: block; }
+        .spinner {
+            width: 50px;
+            height: 50px;
+            border: 4px solid var(--gray-200);
+            border-top-color: var(--primary);
+            border-radius: 50%;
+            animation: spin 1s linear infinite;
+            margin: 0 auto 16px;
+        }
+        @keyframes spin { to { transform: rotate(360deg); } }
+        
+        /* Competitor Comparison */
+        .competitors-table {
+            width: 100%;
+            border-collapse: collapse;
+            margin: 20px 0;
+            font-size: 14px;
+        }
+        .competitors-table th, .competitors-table td {
+            padding: 12px;
+            text-align: left;
+            border-bottom: 1px solid var(--gray-200);
+        }
+        .competitors-table th { background: var(--gray-50); font-weight: 600; }
+        .grade-badge {
+            display: inline-block;
+            padding: 4px 12px;
+            border-radius: 20px;
+            color: white;
+            font-weight: 600;
+            font-size: 13px;
+        }
+        
+        footer { text-align: center; margin-top: 40px; color: rgba(255,255,255,0.7); font-size: 14px; }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <div class="header">
+            <h1>🔍 GEO 健康度扫描</h1>
+            <p>免费诊断您的网站在 AI 搜索引擎中的可见度<br>基于 LLMention 公开 API · 无需注册 · 结果即时生成</p>
+        </div>
+        
+        <div class="card">
+            <form id="scanForm">
+                <div class="form-group">
+                    <label for="domain">您的网站域名 *</label>
+                    <input type="text" id="domain" name="domain" placeholder="例如：yourcompany.com" required>
+                </div>
+                
+                <div class="form-group">
+                    <label for="company_name">公司名称（选填）</label>
+                    <input type="text" id="company_name" name="company_name" placeholder="用于生成报告">
+                </div>
+                
+                <div class="row">
+                    <div class="form-group">
+                        <label for="contact_name">联系人（选填）</label>
+                        <input type="text" id="contact_name" name="contact_name" placeholder="姓名">
+                    </div>
+                    <div class="form-group">
+                        <label for="contact_email">邮箱（选填）</label>
+                        <input type="email" id="contact_email" name="contact_email" placeholder="name@company.com">
+                    </div>
+                </div>
+                
+                <button type="submit" class="btn-primary" id="scanBtn">🚀 开始免费扫描</button>
+            </form>
+            
+            <div class="loading" id="loading">
+                <div class="spinner"></div>
+                <p>正在分析您的网站...</p>
+                <p style="font-size: 13px; color: #94a3b8;">这通常需要 10-30 秒，我们正在访问您的网站并运行 40 项检查</p>
+            </div>
+            
+            <!-- 结果展示 -->
+            <div class="result-section" id="resultSection">
+                <div class="score-circle" id="scoreCircle">
+                    <span class="score" id="scoreValue">--</span>
+                    <span class="grade" id="gradeValue">--</span>
+                    <span class="label">GEO 就绪度</span>
+                </div>
+                
+                <h2 style="text-align: center; margin-bottom: 20px;">📊 诊断结果</h2>
+                
+                <table class="competitors-table">
+                    <tr>
+                        <th>指标</th>
+                        <th>您的网站</th>
+                        <th>行业平均</th>
+                        <th>领先水平</th>
+                    </tr>
+                    <tr>
+                        <td>GEO 分数</td>
+                        <td id="resScore"><strong>--</strong></td>
+                        <td>35</td>
+                        <td>80+</td>
+                    </tr>
+                    <tr>
+                        <td>等级</td>
+                        <td id="resGrade"><span class="grade-badge" style="background:#6b7280">--</span></td>
+                        <td><span class="grade-badge" style="background:#f97316">D</span></td>
+                        <td><span class="grade-badge" style="background:#22c55e">A</span></td>
+                    </tr>
+                    <tr>
+                        <td>检查通过</td>
+                        <td id="resChecks">-- / 40</td>
+                        <td>15 / 40</td>
+                        <td>35+ / 40</td>
+                    </tr>
+                </table>
+                
+                <h3 style="margin-bottom: 16px;">📈 12 维度分析</h3>
+                <div class="dimensions-grid" id="dimensionsGrid"></div>
+                
+                <h3 style="margin-bottom: 16px;">⚠️ 待修复问题</h3>
+                <div class="issues-list" id="issuesList"></div>
+                
+                <div class="cta-section">
+                    <h3>🎯 想要详细改进方案？</h3>
+                    <p>我们的专业顾问可以为您制定完整的 GEO 优化策略，包括 Schema 实施、内容优化和持续监测</p>
+                    <a href="mailto:geo@example.com" class="cta-btn">预约免费咨询</a>
+                </div>
+            </div>
+        </div>
+        
+        <!-- 竞品对比参考 -->
+        <div class="card" style="margin-top: 30px;">
+            <h2 style="margin-bottom: 12px;">📋 主要服务商 GEO 评分对比</h2>
+            <p style="font-size:12px;color:#64748b;line-height:1.75;margin-bottom:16px;">
+                数据说明：分数为第三方工具（LLMention 方法论）对各家<b>官网</b>的技术就绪度体检结果，采集于 2026-11-18，<b>非本机构评测</b>，不代表其交付质量或服务效果；定价为公开渠道所见区间，可能已变动。就绪度 ≠ AI 可见度，本表不构成竞品推荐、贬低或替代建议。
+            </p>
+            <table class="competitors-table">
+                <thead>
+                    <tr>
+                        <th>服务商</th>
+                        <th>官网就绪度评分（第三方工具）</th>
+                        <th>定价区间</th>
+                        <th>核心特点</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    <tr>
+                        <td><strong>讯灵AI</strong></td>
+                        <td><span class="grade-badge" style="background:#ef4444">F (8分)</span></td>
+                        <td>¥12,800-26,800/年</td>
+                        <td>自动化 SaaS，黑盒交付</td>
+                    </tr>
+                    <tr>
+                        <td><strong>矩擎GEO</strong></td>
+                        <td><span class="grade-badge" style="background:#3b82f6">B (80分)</span></td>
+                        <td>¥7,500起/年</td>
+                        <td>工具+SOP，需自行操作</td>
+                    </tr>
+                    <tr>
+                        <td><strong>智推时代</strong></td>
+                        <td><span class="grade-badge" style="background:#3b82f6">B (81分)</span></td>
+                        <td>¥9,800起/月</td>
+                        <td>全托管，对赌承诺</td>
+                    </tr>
+                    <tr>
+                        <td><strong>Geolix.ai</strong></td>
+                        <td><span class="grade-badge" style="background:#3b82f6">B (83分)</span></td>
+                        <td>商务报价</td>
+                        <td>跨境出海，绩效计费</td>
+                    </tr>
+                </tbody>
+            </table>
+            <p style="font-size: 13px; color: var(--gray-600); margin-top: 16px;">
+                💡 数据来源：LLMention 公开 API 扫描 | 更新时间：2026-11-20
+            </p>
+        </div>
+        
+        <footer>
+            <p>Powered by LLMention GEO Scanner · KDD 2024 研究方法</p>
+            <p style="margin-top: 8px; font-size: 12px;">本服务仅用于教育目的，不构成任何商业建议</p>
+        </footer>
+    </div>
+    
+    <script>
+        const form = document.getElementById('scanForm');
+        const loading = document.getElementById('loading');
+        const resultSection = document.getElementById('resultSection');
+        const scanBtn = document.getElementById('scanBtn');
+        
+        // 维度颜色映射
+        const dimColors = {
+            'ai-crawler-access': '#ef4444',
+            'machine-readability': '#f97316',
+            'content-depth': '#eab308',
+            'citability-evidence': '#22c55e',
+            'answer-readiness': '#3b82f6',
+            'trust-authority': '#6366f1',
+            'semantic-structure': '#8b5cf6',
+            'metadata-discoverability': '#ec4899',
+            'llms-txt': '#14b8a6',
+            'freshness': '#f59e0b',
+            'multilingual': '#06b6d4',
+            'delivery-mobile': '#84cc16'
+        };
+        
+        form.addEventListener('submit', async (e) => {
+            e.preventDefault();
+            
+            const domain = document.getElementById('domain').value.trim();
+            if (!domain) {
+                alert('请输入有效的域名');
+                return;
+            }
+            
+            // UI 状态切换
+            scanBtn.disabled = true;
+            scanBtn.textContent = '⏳ 扫描中...';
+            loading.classList.add('active');
+            resultSection.classList.remove('active');
+            
+            try {
+                const formData = new FormData(form);
+                const resp = await fetch('/scan', {
+                    method: 'POST',
+                    headers: {'Content-Type': 'application/json'},
+                    body: JSON.stringify(Object.fromEntries(formData))
+                });
+                
+                if (!resp.ok) {
+                    const err = await resp.json();
+                    throw new Error(err.detail || '扫描失败');
+                }
+                
+                const data = await resp.json();
+                renderResult(data.raw, data.domain);
+                
+            } catch (err) {
+                alert('扫描失败: ' + err.message);
+            } finally {
+                scanBtn.disabled = false;
+                scanBtn.textContent = '🚀 开始免费扫描';
+                loading.classList.remove('active');
+            }
+        });
+        
+        function renderResult(result, domain) {
+            const score = result.score || 0;
+            const grade = result.grade || 'N/A';
+            const checksPassed = result.checksPassed || 0;
+            const checksRun = result.checksRun || 40;
+            
+            // 更新主分数显示
+            document.getElementById('scoreValue').textContent = score;
+            document.getElementById('gradeValue').textContent = grade;
+            const circle = document.getElementById('scoreCircle');
+            circle.style.background = `linear-gradient(135deg, ${gradeColor(grade)} 0%, ${gradeColor(grade)}dd 100%)`;
+            
+            // 更新对比表格
+            document.getElementById('resScore').innerHTML = `<strong>${score}</strong>`;
+            document.getElementById('resGrade').innerHTML = `<span class="grade-badge" style="background:${gradeColor(grade)}">${grade}</span>`;
+            document.getElementById('resChecks').textContent = `${checksPassed} / ${checksRun}`;
+            
+            // 渲染维度卡片
+            const dimGrid = document.getElementById('dimensionsGrid');
+            dimGrid.innerHTML = '';
+            (result.dimensions || []).forEach(dim => {
+                const pct = dim.weight > 0 ? Math.round((dim.earned / dim.possible) * 100) : 0;
+                const status = pct >= 80 ? 'pass' : pct >= 50 ? 'warn' : 'fail';
+                const card = document.createElement('div');
+                card.className = `dimension-card ${status}`;
+                card.innerHTML = `
+                    <h4>${dim.label || dim.id}</h4>
+                    <div class="dim-score">${dim.earned}/${dim.possible}</div>
+                    <div class="dim-weight">权重 ${dim.weight}% · ${statusLabel(status)}</div>
+                `;
+                dimGrid.appendChild(card);
+            });
+            
+            // 渲染问题列表
+            const issuesList = document.getElementById('issuesList');
+            issuesList.innerHTML = '';
+            (result.issues || []).slice(0, 10).forEach(issue => {
+                const item = document.createElement('div');
+                item.className = `issue-item ${issue.severity || 'warning'}`;
+                item.innerHTML = `
+                    <h4>${issue.label || issue.id}</h4>
+                    <p>${issue.evidence || ''}</p>
+                    <a href="${issue.fix_link || '#'}" target="_blank">📖 查看修复指南 →</a>
+                `;
+                issuesList.appendChild(item);
+            });
+            
+            // 显示结果区
+            resultSection.classList.add('active');
+            resultSection.scrollIntoView({ behavior: 'smooth' });
+        }
+        
+        function gradeColor(grade) {
+            const colors = { 'A': '#22c55e', 'B': '#3b82f6', 'C': '#eab308', 'D': '#f97316', 'F': '#ef4444' };
+            return colors[grade?.toUpperCase()] || '#6b7280';
+        }
+        
+        function statusLabel(status) {
+            const labels = { 'pass': '✅ 优秀', 'warn': '⚠️ 待改善', 'fail': '❌ 严重不足' };
+            return labels[status] || status;
+        }
+    </script>
+</body>
+</html>
