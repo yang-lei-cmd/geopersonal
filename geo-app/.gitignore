@@ -1,0 +1,39 @@
+# dependencies
+node_modules/
+.pnpm-store/
+
+# build output
+.next/
+out/
+dist/
+build/
+*.tsbuildinfo
+
+# env & secrets
+.env
+.env.local
+.env.*.local
+*.pem
+*.key
+
+# logs & runtime
+*.log
+npm-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+reports/
+artifacts/
+
+# 运行时数据（jobs.json / runs/ 全是诊断产物，体积大且含客户品牌名）
+data/
+
+# os / editor
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
+
+# temp scratch (keep the dir itself)
+tmp-*.mjs
+tmp-*.js
+.tmp/

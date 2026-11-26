@@ -1,0 +1,32 @@
+{
+  "name": "geo-free-diagnosis",
+  "version": "0.1.0",
+  "private": true,
+  "packageManager": "pnpm@12.18.0",
+  "scripts": {
+    "dev": "next dev -p 3210",
+    "build": "next build",
+    "start": "next start -p 3210",
+    "typecheck": "tsc --noEmit --incremental false",
+    "check:secrets": "node scripts/check-secrets.mjs",
+    "check:egress": "node scripts/check-egress.mjs",
+    "lint": "node scripts/check-secrets.mjs && node scripts/check-egress.mjs && tsc --noEmit --incremental false",
+    "test": "tsx --test tests/*.test.ts tests/*.test.mts redfox-proxy/*.test.mjs"
+  },
+  "pnpm": {},
+  "dependencies": {
+    "next": "15.5.29",
+    "react": "18.3.1",
+    "react-dom": "18.3.1"
+  },
+  "devDependencies": {
+    "@types/node": "20.14.10",
+    "@types/react": "18.3.3",
+    "@types/react-dom": "18.3.0",
+    "autoprefixer": "10.4.19",
+    "postcss": "8.5.33",
+    "tailwindcss": "3.4.6",
+    "tsx": "4.21.0",
+    "typescript": "5.5.3"
+  }
+}
