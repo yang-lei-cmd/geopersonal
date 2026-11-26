@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>GEO Audit Dashboard — TechFlow SaaS</title>
+  <title>GEO Audit Dashboard — TechFlow SaaS 样本审计报告：四平台 KPI、Schema 覆盖率与月度趋势</title>
   <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
   <style>
     :root {
@@ -57,6 +57,72 @@
       .container { padding: 20px; }
     }
   </style>
+  <meta name="description" content="TechFlow SaaS 的 GEO 审计仪表盘样本：四大核心 KPI（引用率 / 排名位置 / 语义相关度 / GEO Score）、ChatGPT·Gemini·Claude·DeepSeek 四平台可见度对比、Schema 覆盖率审计与六个月趋势。">
+  <link rel="canonical" href="https://yang-lei-cmd.github.io/geopersonal/sample_geo_audit_report.html">
+  <meta name="author" content="yang-lei-cmd">
+  <meta name="robots" content="index,follow,max-snippet:-1,max-image-preview:large">
+  <meta property="og:title" content="GEO Audit Dashboard — TechFlow SaaS 样本审计报告">
+  <meta property="og:description" content="四大核心 KPI、四平台可见度对比、Schema 覆盖率审计与六个月趋势曲线。">
+  <meta property="og:type" content="article">
+  <meta property="og:url" content="https://yang-lei-cmd.github.io/geopersonal/sample_geo_audit_report.html">
+  <meta property="article:published_time" content="2025-11-18">
+  <meta property="article:modified_time" content="2026-11-26">
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@graph": [
+      {
+        "@type": "Report",
+        "@id": "https://yang-lei-cmd.github.io/geopersonal/sample_geo_audit_report.html#report",
+        "headline": "GEO Audit Dashboard — TechFlow SaaS 样本审计报告",
+        "description": "TechFlow SaaS 的 GEO 审计仪表盘样本：引用率、排名位置、语义相关度与 GEO Score 四大 KPI，四平台可见度对比与 Schema 覆盖率审计。",
+        "inLanguage": "zh-CN",
+        "datePublished": "2025-11-18",
+        "dateModified": "2026-11-26",
+        "author": {
+          "@type": "Person",
+          "name": "yang-lei-cmd",
+          "url": "https://github.com/yang-lei-cmd"
+        },
+        "publisher": {
+          "@type": "Organization",
+          "name": "GEO Portfolio",
+          "url": "https://yang-lei-cmd.github.io/geopersonal/"
+        }
+      },
+      {
+        "@type": "FAQPage",
+        "@id": "https://yang-lei-cmd.github.io/geopersonal/sample_geo_audit_report.html#faq",
+        "mainEntity": [
+          {
+            "@type": "Question",
+            "name": "这份样本报告说明了什么？",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "TechFlow SaaS 当前引用率 12%、平均回答排名 3.4、语义相关度 71 分、综合 GEO 得分 B+。已经在做对的方向上，但语义相关度低于行业基准 78 分，说明品牌被提到的次数在涨、被描述得不够准确。"
+            }
+          },
+          {
+            "@type": "Question",
+            "name": "为什么引用率提升但语义相关度反而下降？",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "引用率看「有没有被提到」，语义相关度看「提得对不对」。当内容矩阵快速扩张、但缺少统一的实体定义与 Schema 约束时，模型容易用旧描述或竞品类比来描述品牌，造成提到次数上升而描述准确度下滑。"
+            }
+          },
+          {
+            "@type": "Question",
+            "name": "TechFlow 下一步应该补什么？",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "优先补 Schema 缺口：Product 与 Review 模板全站覆盖，其次 LocalBusiness 与 HowTo。同时补齐 DeepSeek 的中文覆盖，并用 FAQ 结构提高答案可提取性。"
+            }
+          }
+        ]
+      }
+    ]
+  }
+  </script>
 </head>
 <body>
 
@@ -244,6 +310,22 @@
         <li>每周执行一次竞品 GEO Gap Analysis 并更新本报告</li>
       </ol>
     </div>
+  </div>
+
+  <!-- Q&A -->
+  <div class="card" style="margin-bottom:24px;">
+    <h2 style="font-size:16px;font-weight:700;color:var(--dark);margin-bottom:16px;display:flex;align-items:center;gap:8px;"><span class="dot"></span>常见问题</h2>
+
+    <h3 style="font-size:14px;font-weight:700;color:var(--dark);margin:16px 0 8px;">这份样本报告说明了什么？</h3>
+    <p style="font-size:14px;line-height:1.8;color:#475569;">TechFlow SaaS 当前引用率 12%、平均回答排名 3.4、语义相关度 71 分、综合 GEO 得分 B+。大方向是对的，但语义相关度低于行业基准 78 分——说明品牌被提到的次数在涨，但被描述得不够准确。</p>
+
+    <h3 style="font-size:14px;font-weight:700;color:var(--dark);margin:16px 0 8px;">为什么引用率提升但语义相关度反而下降？</h3>
+    <p style="font-size:14px;line-height:1.8;color:#475569;">引用率看「有没有被提到」，语义相关度看「提得对不对」。当内容矩阵快速扩张、但缺少统一的实体定义与 Schema 约束时，模型容易用旧描述或竞品类比来描述品牌，结果是提到次数上升、描述准确度下滑。</p>
+
+    <h3 style="font-size:14px;font-weight:700;color:var(--dark);margin:16px 0 8px;">TechFlow 下一步应该补什么？</h3>
+    <p style="font-size:14px;line-height:1.8;color:#475569;">优先补 Schema 缺口：Product 与 Review 模板全站覆盖，其次 LocalBusiness 与 HowTo；同时补齐 DeepSeek 的中文覆盖，并用 FAQ 结构提升答案可提取性。方法论与完整审计流程见 <a href="https://github.com/yang-lei-cmd/geopersonal/blob/main/knowledge_base/guides/geo_service_delivery_sop.md" style="color:var(--primary);">geo_service_delivery_sop.md</a>。</p>
+
+    <p style="margin-top:18px;font-size:13px;color:#94a3b8;">作者 <strong>yang-lei-cmd</strong> · 审计日期 2025-11-18 · 本页最后更新 <time datetime="2026-11-26">2026-11-26</time> · 数据来源：<a href="https://github.com/yang-lei-cmd/geopersonal/blob/main/knowledge_base/guides/manual_testing_guide.md" style="color:var(--primary);">manual_testing_guide.md</a></p>
   </div>
 
 </div>
