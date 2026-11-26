@@ -176,7 +176,7 @@ test("/api/industries：红狐停用时直接返回内置表，一个请求都�
   const json = (await res.json()) as {
     source: string;
     defaultIndustry: string;
-    industries: { id: string; name: string; baselineTerm: string }[];
+    industries: { id: string; name: string; baselineTerm: string | null }[];
     baselineTermOverride: unknown;
   };
 
@@ -184,6 +184,14 @@ test("/api/industries：红狐停用时直接返回内置表，一个请求都�
   assert.equal(json.baselineTermOverride, null);
   assert.equal(calls, 0, "停用时不该打代理");
   assert.ok(json.industries.length >= 10, "内置表应有足够行业");
-  assert.ok(json.industries.every((i) => i.id && i.name && i.baselineTerm), "每条都要有 id/name/baselineTerm");
+  assert.ok(
+    json.industries.every((i) => i.id && i.name),
+    "每条都要有 id/name"
+  );
+  // auto（通用行业）本来就没有品类词，baselineTerm 允许为 null
+  assert.ok(
+    json.industries.filter((i) => typeof i.baselineTerm === "string" && i.baselineTerm.length > 0).length >= 10,
+    "除通用行业外都应带品类词"
+  );
   assert.ok(json.industries.some((i) => i.id === json.defaultIndustry), "默认行业必须在表里");
 });

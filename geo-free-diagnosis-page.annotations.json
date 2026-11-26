@@ -1,0 +1,21 @@
+{
+  "meta": {
+    "title": "GEO 免费诊断页 - 代码骨架与交互规范",
+    "author": "GEO 团队",
+    "date": "2026.11.23",
+    "reading_time": "约 8 分钟",
+    "tags": ["GEO", "诊断页", "技术规范", "Next.js", "AI搜索优化"],
+    "subtitle": "基于 geo-analyzer skill + 红狐MCP + guizang-page-skill 的可复用诊断页技术骨架",
+    "lang": null,
+    "theme": "ikb"
+  },
+  "upgrades": [
+    { "type": "process", "lines": [92, 93, 94, 95], "items": [
+      { "title": "用户填表提交", "desc": "POST /api/submit → 返回 jobId" },
+      { "title": "前端轮询进度", "desc": "GET /api/status/[jobId] → 实时展示进度条+引擎状态灯" },
+      { "title": "完成后跳转结果页", "desc": "/result/[jobId] → SSR渲染完整报告(SEO友好)" },
+      { "title": "结果页底部CTA转化", "desc": "获取深度诊断报告(¥999) / 免费微信咨询(代运营)" }
+    ]},
+    { "type": "checklist", "lines": [125, 126, 127, 128, 129] }
+  ]
+}

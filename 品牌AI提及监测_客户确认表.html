@@ -1,0 +1,244 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>品牌 AI 提及监测—客户确认表（成都问石传媒有限公司）</title>
+<style>
+  * { box-sizing: border-box; }
+  body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif; line-height: 1.6; color: #1a1a1a; max-width: 720px; margin: 0 auto; padding: 24px; background: #f7f8fa; }
+  .card { background: #ffffff; border-radius: 12px; padding: 28px; margin-bottom: 24px; box-shadow: 0 2px 8px rgba(0,0,0,0.06); border: 1px solid #e8eaed; }
+  h1 { font-size: 20px; margin: 0 0 8px 0; color: #111827; }
+  h2 { font-size: 16px; margin: 20px 0 12px 0; color: #374151; border-bottom: 2px solid #f3f4f6; padding-bottom: 6px; }
+  p.subtitle { color: #6b7280; font-size: 14px; margin: 0 0 16px 0; }
+  label { display: block; font-size: 14px; font-weight: 600; margin-bottom: 6px; color: #374151; }
+  input[type=text], input[type=email], textarea, select { width: 100%; padding: 10px 12px; border: 1px solid #d1d5db; border-radius: 8px; font-size: 14px; margin-bottom: 14px; background: #fff; }
+  textarea { resize: vertical; min-height: 90px; }
+  .field-group { margin-bottom: 18px; }
+  .checkbox-group, .radio-group { display: flex; flex-direction: column; gap: 8px; margin-top: 4px; }
+  .checkbox-group label, .radio-group label { font-weight: 400; font-size: 14px; margin-bottom: 0; cursor: pointer; display: flex; align-items: center; gap: 8px; }
+  .checkbox-group input, .radio-group input { width: auto; margin: 0; }
+  .note { font-size: 12px; color: #9ca3af; margin-top: -4px; margin-bottom: 14px; }
+  .btn { background: #111827; color: #fff; border: none; padding: 12px 24px; border-radius: 8px; font-size: 15px; font-weight: 600; cursor: pointer; width: 100%; margin-top: 8px; }
+  .btn:hover { background: #374151; }
+  .btn.secondary { background: #e5e7eb; color: #111827; margin-top: 8px; }
+  .btn.secondary:hover { background: #d1d5db; }
+  .btn:disabled { opacity: 0.6; cursor: not-allowed; }
+  #output { display: none; background: #eff6ff; border: 1px solid #bfdbfe; border-radius: 8px; padding: 14px; margin-top: 16px; font-size: 13px; white-space: pre-wrap; word-break: break-all; }
+  .copy-btn { background: #2563eb; color: #fff; border: none; padding: 6px 12px; border-radius: 6px; font-size: 12px; cursor: pointer; margin-left: 8px; }
+  .copy-btn:hover { background: #1d4ed8; }
+  .status { margin-top: 10px; padding: 8px 12px; border-radius: 6px; font-size: 13px; display: none; }
+  .status.ok { background: #ecfdf5; border: 1px solid #86efac; color: #166534; }
+  .status.err { background: #fef2f2; border: 1px solid #fecaca; color: #991b1b; }
+  table.default-questions { width: 100%; border-collapse: collapse; font-size: 13px; margin-top: 8px; }
+  table.default-questions th, table.default-questions td { border: 1px solid #e5e7eb; padding: 6px 8px; text-align: left; }
+  table.default-questions th { background: #f9fafb; color: #4b5563; }
+  .required::after { content: " *"; color: #dc2626; }
+</style>
+</head>
+<body>
+
+<div class="card">
+  <h1>品牌 AI 提及监测—客户确认表</h1>
+  <p class="subtitle">品牌：成都问石传媒有限公司 · 方案：方案 C（混合模式：本系统基线 + 商业产品持续监测 + 业务核验）</p>
+  <p class="note">请填写以下信息，填写完成后点击“生成提交内容”，数据将自动发送到监测系统（飞书 Webhook），同时在页面显示供你备份复制。</p>
+
+  <div class="field-group">
+    <label class="required">1. 品牌全名（监测目标）</label>
+    <input type="text" id="brand_name" value="成都问石传媒有限公司" placeholder="例如：成都问石传媒有限公司">
+  </div>
+
+  <div class="field-group">
+    <label>2. 品牌别名/简称（可选，多个用逗号分隔）</label>
+    <input type="text" id="brand_alias" placeholder="例如：问石传媒、Wenshi Media">
+  </div>
+
+  <div class="field-group">
+    <label class="required">3. 品类/行业</label>
+    <input type="text" id="brand_category" value="营销服务 / 短视频运营" placeholder="例如：营销服务 / 短视频运营">
+    <p class="note">涵盖：数据维护、达人邀约、品牌快速推广、直播规划、精准获客、短视频运营</p>
+  </div>
+
+  <div class="field-group">
+    <label>4. 已知竞品品牌名（可选，多个用逗号分隔）</label>
+    <input type="text" id="competitors" placeholder="例如：成都XXX传媒、成都YYY运营">
+  </div>
+
+  <div class="field-group">
+    <label>5. 自定义监测问题（可选，多个用分号分隔，建议不超过 5 个）</label>
+    <textarea id="custom_questions" placeholder="例如：成都短视频运营哪家口碑最好？；问石传媒直播策划效果如何？"></textarea>
+    <p class="note">留空则使用默认问题集（10 个问题，4 类：推荐/对比/评价/场景）。</p>
+  </div>
+
+  <div class="field-group">
+    <label class="required">6. 监测引擎</label>
+    <div class="checkbox-group">
+      <label><input type="checkbox" name="engines" value="豆包" checked> 豆包</label>
+      <label><input type="checkbox" name="engines" value="Kimi" checked> Kimi</label>
+      <label><input type="checkbox" name="engines" value="DeepSeek" checked> DeepSeek</label>
+      <label><input type="checkbox" name="engines" value="ChatGPT"> ChatGPT</label>
+    </div>
+    <p class="note">推荐勾选前 3 个（最低标准，可复现、可对比）。</p>
+  </div>
+
+  <div class="field-group">
+    <label class="required">7. 每问题独立会话次数</label>
+    <div class="radio-group">
+      <label><input type="radio" name="sampling" value="3 次（标准，可复现）" checked> 3 次（标准，可复现）</label>
+      <label><input type="radio" name="sampling" value="5 次（高置信度）"> 5 次（高置信度）</label>
+      <label><input type="radio" name="sampling" value="1 次（快速试水）"> 1 次（快速试水，仅初步探查）</label>
+    </div>
+    <p class="note">每问题跑独立会话，间隔 ≥24 小时。</p>
+  </div>
+
+  <div class="field-group">
+    <label class="required">8. 报告接收邮箱</label>
+    <input type="email" id="report_email" placeholder="例如：your@company.com">
+  </div>
+
+  <div class="field-group">
+    <label class="required">9. 是否确认启动监测？</label>
+    <div class="radio-group">
+      <label><input type="radio" name="confirm_start" value="确认立即开始" checked> 确认，立即开始基线监测</label>
+      <label><input type="radio" name="confirm_start" value="先修改问题集"> 先修改问题集，再确认</label>
+      <label><input type="radio" name="confirm_start" value="暂不启动"> 暂不启动，仅保留方案</label>
+    </div>
+  </div>
+
+  <button class="btn" id="genBtn">生成提交内容</button>
+  <button class="btn secondary" onclick="location.reload()">重置表单</button>
+
+  <div id="status" class="status"></div>
+
+  <div id="output">
+    <h2>提交内容（请复制全部作为备份）</h2>
+    <pre id="resultText"></pre>
+    <button class="copy-btn" id="copyBtn">复制全部</button>
+    <p class="note">若自动发送失败，请将复制的内容直接发送给我，我将立即启动基线监测。</p>
+  </div>
+</div>
+
+<div class="card">
+  <h2>默认问题集（如不自定义，将使用以下 10 个问题）</h2>
+  <table class="default-questions">
+    <thead><tr><th style="width:22%">类型</th><th>问题</th><th>测试目标</th></tr></thead>
+    <tbody>
+      <tr><td>推荐类</td><td>成都短视频运营公司推荐哪家？</td><td>品牌是否进入推荐列表</td></tr>
+      <tr><td>推荐类</td><td>品牌快速推广选什么机构好？</td><td>品牌是否进入推荐列表</td></tr>
+      <tr><td>推荐类</td><td>精准获客外包公司哪家专业？</td><td>品牌是否进入推荐列表</td></tr>
+      <tr><td>对比类</td><td>问石传媒和其他成都运营机构哪个好？</td><td>直接对比中的表现</td></tr>
+      <tr><td>对比类</td><td>成都短视频运营公司对比推荐</td><td>直接对比中的表现</td></tr>
+      <tr><td>评价类</td><td>问石传媒怎么样？</td><td>单独评价的倾向</td></tr>
+      <tr><td>评价类</td><td>成都问石传媒有限公司靠谱吗？</td><td>单独评价的倾向</td></tr>
+      <tr><td>评价类</td><td>问石传媒达人邀约效果如何？</td><td>单独评价的倾向</td></tr>
+      <tr><td>场景类</td><td>直播规划找什么公司专业？</td><td>特定场景下的可见度</td></tr>
+      <tr><td>场景类</td><td>短视频数据维护选哪家机构？</td><td>特定场景下的可见度</td></tr>
+    </tbody>
+  </table>
+</div>
+
+<script>
+const FEISHU_WEBHOOK = 'https://open.feishu.cn/open-apis/bot/v2/hook/58d110a6-a020-4275-9ebc-74b28fc9f490';
+
+async function sendToFeishu(text) {
+  const payload = { msg_type: 'text', content: { text: text } };
+  try {
+    const response = await fetch(FEISHU_WEBHOOK, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload)
+    });
+    if (response.ok) return { success: true };
+    const txt = await response.text().catch(() => '');
+    return { success: false, status: response.status, body: txt };
+  } catch (e) {
+    return { success: false, error: e.message };
+  }
+}
+
+document.getElementById('genBtn').addEventListener('click', async function() {
+  const btn = document.getElementById('genBtn');
+  const status = document.getElementById('status');
+  status.style.display = 'none';
+  status.textContent = '';
+  status.className = 'status';
+
+  const engines = Array.from(document.querySelectorAll('input[name="engines"]:checked')).map(i => i.value);
+  const sampling = document.querySelector('input[name="sampling"]:checked').value;
+  const confirm = document.querySelector('input[name="confirm_start"]:checked').value;
+
+  const data = {
+    timestamp: new Date().toLocaleString('zh-CN'),
+    brand_name: document.getElementById('brand_name').value.trim(),
+    brand_alias: document.getElementById('brand_alias').value.trim(),
+    brand_category: document.getElementById('brand_category').value.trim(),
+    competitors: document.getElementById('competitors').value.trim(),
+    custom_questions: document.getElementById('custom_questions').value.trim(),
+    engines: engines,
+    sampling: sampling,
+    report_email: document.getElementById('report_email').value.trim(),
+    confirm_start: confirm
+  };
+
+  if (!data.brand_name) { alert('请填写品牌全名'); return; }
+  if (!data.brand_category) { alert('请填写品类/行业'); return; }
+  if (!data.report_email) { alert('请填写报告接收邮箱'); return; }
+
+  let text = `【品牌 AI 提及监测—客户确认表】
+填写时间：${data.timestamp}
+
+1. 品牌全名：${data.brand_name}
+2. 品牌别名：${data.brand_alias || '（无）'}
+3. 品类/行业：${data.brand_category}
+4. 已知竞品：${data.competitors || '（无）'}
+5. 自定义问题：${data.custom_questions || '（使用默认问题集）'}
+6. 监测引擎：${data.engines.join('、')}
+7. 每问题独立会话次数：${data.sampling}
+8. 报告接收邮箱：${data.report_email}
+9. 启动确认：${data.confirm_start}
+
+【默认问题集】
+${['推荐类：成都短视频运营公司推荐哪家？；品牌快速推广选什么机构好？；精准获客外包公司哪家专业？',
+   '对比类：问石传媒和其他成都运营机构哪个好？；成都短视频运营公司对比推荐',
+   '评价类：问石传媒怎么样？；成都问石传媒有限公司靠谱吗？；问石传媒达人邀约效果如何？',
+   '场景类：直播规划找什么公司专业？；短视频数据维护选哪家机构？'].join('\n')}
+
+---
+请将以上完整内容发送给我，我将立即启动基线监测。`;
+
+  document.getElementById('resultText').textContent = text;
+  document.getElementById('output').style.display = 'block';
+  document.getElementById('output').scrollIntoView({ behavior: 'smooth' });
+
+  btn.disabled = true;
+  btn.textContent = '发送中…';
+
+  const result = await sendToFeishu(text);
+  btn.disabled = false;
+  btn.textContent = '生成提交内容';
+
+  if (result.success) {
+    status.className = 'status ok';
+    status.textContent = '数据已自动发送到监测系统（飞书 Webhook），我将收到并立即启动基线监测。';
+  } else {
+    status.className = 'status err';
+    status.textContent = '自动发送失败（可能是浏览器跨域限制）。请点击“复制全部”，将内容手动发送给我，我将立即启动基线监测。';
+    if (result.status) status.textContent += ` (HTTP ${result.status})`;
+    if (result.error) status.textContent += ` (${result.error})`;
+  }
+  status.style.display = 'block';
+});
+
+document.getElementById('copyBtn').addEventListener('click', function() {
+  const text = document.getElementById('resultText').textContent;
+  navigator.clipboard.writeText(text).then(() => {
+    const btn = document.getElementById('copyBtn');
+    const old = btn.textContent;
+    btn.textContent = '已复制';
+    setTimeout(() => btn.textContent = old, 1200);
+  });
+});
+</script>
+
+</body>
+</html>

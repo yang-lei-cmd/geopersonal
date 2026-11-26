@@ -1,0 +1,58 @@
+SOP FRAMEWORK DIAGRAM DESCRIPTION
+
+1. FRAMEWORK DIAGRAM (FLOWCHART)
+- Title: "GEO Brand Analysis SOP Framework"
+- 8 sequential steps with arrows connecting them:
+  1. Define Scope & Objectives (Start node)
+  2. Data Collection (API calls, sampling)
+  3. Statistical Analysis (Jaccard index, confidence intervals)
+  4. Issue Identification (Pollution detection, bias detection)
+  5. Cross-Platform Validation (Multiple AI engines comparison)
+  6. Content Cleaning (Remove internal references, entity disambiguation)
+  7. Report Generation (PDF/HTML format)
+  8. Validation & Delivery (Client review, final delivery)
+
+- Visual style: Clean, professional, with numbered steps
+- Color scheme: Blue for process steps, gray for connectors
+- Each step in a rounded rectangle with clear labels
+
+2. SWIMLANE DIAGRAM
+- Title: "SOP Workflow Lanes"
+- 3 horizontal lanes with vertical labels:
+  - Lane 1: "Planning & Definition" 
+     - Contains: Step 1 (Define Scope & Objectives)
+  - Lane 2: "Execution & Analysis" 
+     - Contains: Steps 2-5 (Data Collection, Statistical Analysis, Issue Identification, Cross-Platform Validation)
+  - Lane 3: "Validation & Delivery" 
+     - Contains: Steps 6-8 (Content Cleaning, Report Generation, Validation & Delivery)
+
+- Visual style: Horizontal lanes with vertical lane labels
+- Each lane shows the steps contained within it, with arrows connecting steps within the lane
+- Steps in each lane are arranged sequentially with arrows
+
+3. KEY ELEMENTS TO INCLUDE
+- Use consistent arrow styles for different types of connections:
+  * Solid arrows for sequential steps
+  * Dashed arrows for validation steps
+  * Thick arrows for critical path items
+- Include a legend explaining the diagram elements
+- Add a note at the bottom: "This framework is adaptable to specific brand requirements and platform constraints"
+
+3. IMPLEMENTATION RECOMMENDATIONS
+- Use Microsoft Visio, draw.io, or PowerPoint to create this diagram
+- Start with a blank canvas and build the flowchart first
+- Then add the swimlane structure on top
+- Use consistent colors and fonts throughout
+- Keep text concise (max 1-2 lines per step)
+
+4. SAMPLE TEXT FOR DIAGRAM ELEMENTS
+- Step 1: "Define Scope & Objectives"
+- Step 2: "Collect Data (API calls, sampling)"
+- Step 3: "Analyze Data (Statistical methods)"
+- Step 3: "Identify Issues (Pollution/bias detection)"
+- Step 5: "Validate Across Platforms (Multiple AI engines)"
+- Step 6: "Clean Content (Remove internal references)"
+- Step 7: "Generate Report (PDF/HTML)"
+- Step 8: "Validate & Deliver (Client review)"
+
+This description provides all the elements needed to create the requested diagrams. The user can now use this description to create the actual diagrams in their preferred diagramming tool.
