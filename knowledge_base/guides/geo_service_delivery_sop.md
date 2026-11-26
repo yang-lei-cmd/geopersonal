@@ -522,57 +522,73 @@ Step 4: Action Plan生成
 | **P2** | Review/Rating | 中（社会证明强化） | 中 | Month 2 |
 | **P2** | BreadcrumbList | 低（辅助导航） | 低 | Month 2 |
 
-### 4.3 实施时间表模板（4周Sprint）
+### 4.3 标准化六步实施法（对标讯灵 AI Claw3.0 四步法）
+
+> 来源：E:\geo\ima\11.24\2ad90541afb213437d19c19061971454.jpg OCR 识别  
+> 核心差异化：讯灵用「AI画像→AI备课→AI授课→AI成绩单」四步法，我们用**六步标准化落地法**，更细粒度、更可执行、更易验收。
+
+| 步骤 | 名称 | 核心动作 | 交付物 | 验收标准 |
+|------|------|---------|--------|---------|
+| **01** | **需求与自标画像** | 梳理客户行业，明确品牌 / 营销目标，建立基线画像 | 客户画像档案 + 基线 GEO Health Score | 画像字段 100% 填全；基线测试完成 10查询×5平台 |
+| **02** | **方案与策略规划** | 输出适配客户的 GEO 落地执行方案（RICE 排序） | 执行方案文档 + 30天路线图 | 方案含 P0/P1/P2 优先级；客户确认签字 |
+| **03** | **品牌知识库搭建** | 完善企业品牌素材，训练 AI 识别企业信息（Organization + FAQPage Schema） | Schema 代码包 + 知识库 Excel | Schema 通过 Rich Results Test；知识库字段 ≥ 50 项 |
+| **04** | **媒体信源部署发布** | 多平台媒体内容铺排，构建 AI 数据源（HARO + Guest Post + 目录提交） | 发布记录表 + 反链报告 | ≥ 10 条权威外链落地；Source 进入 AI 引用 |
+| **05** | **效果监控与数据复盘** | 监测各大模型品牌曝光、引用数据，周度/月度报告 | Geo Tracker 周报 + 月度 HTML Dashboard | Citation Rate / Position / Sentiment 全指标跟踪 |
+| **06** | **持续迭代优化** | 根据 AI 输出反馈迭代内容，放大曝光效果，季度策略调整 | 季度战略 Review PPT + 优化建议清单 | 季度 Health Score 环比提升；客户续费/升级 |
+
+---
+
+### 4.4 实施时间表模板（4周 Sprint + 六步法映射）
 
 ```markdown
-## Week 1: Foundation（基础层）
-Day 1-2: Technical SEO fixes
-  - robots.txt审查与修正
-  - sitemap.xml更新并提交
-  - HTTPS强制跳转验证
+## Week 1: Foundation（基础层）↔ 步骤 01+02+03 启动
+Day 1-2: Technical SEO fixes + 需求画像访谈
+  - robots.txt/sitemap/HTTPS 审查修正
+  - 客户画像访谈（行业/目标/竞品/预算）
+  - 基线测试启动（10查询×5平台）
   
-Day 3-4: Schema implementation
-  - FAQPage Schema部署（至少覆盖Top 5 FAQ）
-  - Organization Schema部署（About页面）
+Day 3-4: Schema implementation + 方案规划
+  - FAQPage + Organization Schema 部署
+  - RICE 优先级排序，输出 30天路线图
+  - 客户确认方案签字
   
-Day 5: 第一次增量测试（验证Schema生效）
+Day 5: 第一次增量测试（验证 Schema 生效）
 
-## Week 2: Content Optimization（内容层）
-Day 1-2: Rewrite critical pages
-  - Product page: 添加FAQ Section + Comparison Table
-  - Homepage: 优化首段文字（确保AI易抽取）
-  - Blog: 发布第一篇How-To教程
+## Week 2: Content & Knowledge Base（内容+知识库层）↔ 步骤 03 完成 + 04 启动
+Day 1-2: 知识库完善 + 核心页面重写
+  - 品牌知识库 Excel 填全（≥50字段）
+  - Product page: FAQ Section + Comparison Table
+  - Homepage: 首段直接回答优化
   
-Day 3-4: Entity strengthening
-  - About页面完善（团队专家资质、LinkedIn profiles）
-  - Author bios添加（Authorship schema）
+Day 3-4: 媒体信源部署启动
+  - HARO 注册 + 3-5条回复草稿
+  - 目录提交 + Guest Post pitch 发送
   
 Day 5: 第二次增量测试
 
-## Week 3: Authority Building（权威层）
-Day 1-2: HARO response preparation
-  - 注册HARO Pro
-  - 筛选3-5个相关query
-  - 撰写专家回应草稿
+## Week 3: Authority & Monitoring（权威+监测层）↔ 步骤 04 推进 + 05 建立
+Day 1-2: 媒体发布跟进 + 监测体系上线
+  - Guest Post 发布跟进，记录反链
+  - Geo Tracker 周报模板上线（自动化）
   
-Day 3-4: Guest post outreach
-  - 联系3-5个行业媒体
-  - 提交投稿 proposal
+Day 3-4: 效果监控首期跑数
+  - 5核心查询×3平台抽查
+  - 周报发送客户
   
 Day 5: 第三次增量测试
 
-## Week 4: Measurement & Reporting（监测层）
+## Week 4: Measurement & Iteration（监测+迭代层）↔ 步骤 05 完善 + 06 规划
 Day 1-2: Full baseline retest
-  - 完整执行10查询×5平台测试
-  - 对比Week 1基线数据
+  - 完整 10查询×5平台复测
+  - 对比 Week 1 基线，计算 Δ
   
-Day 3-4: Report generation
-  - 制作GEO Progress Report（HTML Dashboard）
-  - 撰写Executive Summary（1页PDF）
+Day 3-4: 月度报告 + 迭代规划
+  - GEO Progress Report（HTML Dashboard + PDF）
+  - 识别下月 P0/P1 优化项
   
-Day 5: Client review meeting
-  - 汇报进展
-  - 讨论下月策略调整
+Day 5: Client review meeting (30min)
+  - 汇报进展 + 季度策略预判
+  - 确认下月重点 + 续费/升级触发评估
 ```
 
 ---
@@ -599,6 +615,16 @@ Day 5: Client review meeting
 - [ ] Integration/partnership badges with logos
 - [ ] Technical specifications table
 - [ ] Comparison with alternatives (builds comparative content multiplier)
+
+### 🔑 GEO 2.0 转化衔接优化（核心差异化项）
+> 来源：E:\geo\ima\11.24\f940c34c2d89a26f77fbfd5ba4d1b416.jpg OCR 识别
+> 竞品只做「被推荐」，我们做「推荐→落地页/店铺/商品入口→转化」全链路
+
+- [ ] **Product/Service Schema 部署**：Product / Service / Offer Schema 完整标注价格、库存、购买链接
+- [ ] **官网落地页对齐**：AI 推荐入口直达的 Landing Page 含明确 CTA（咨询/试用/购买）
+- [ ] **网店/门店入口接入**：Google Merchant Center / 抖音小店 / 微信小商店 商品数据同步
+- [ ] **UTM/GA4/CRM 打通**：曝光→点击→咨询→留资→成交全链路归因
+- [ ] **负面/错误信息纠偏机制**：监测到 AI 推荐内容不准时，72h 内完成知识库修正 + 重新投喂
 
 ### Blog/Content Hub
 - [ ] Minimum 1,500 words per article

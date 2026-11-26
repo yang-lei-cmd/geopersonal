@@ -51,6 +51,7 @@ ISSUE_LABELS = {
     "copyright-year": "页面年份未更新",
     "lang-region": "未声明区域语言",
     "viewport": "缺少 viewport 配置",
+    "landmarks": "缺少语义化地标（header/main/footer）",
     "robots-ai-allowed": "无法验证 AI 爬虫访问权限",
 }
 

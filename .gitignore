@@ -8,3 +8,48 @@ node_modules/
 venv/
 .env
 .env.*
+!.env.example
+.tools/
+website/free-audit/data/
+website/free-audit/*.db
+website/free-audit/*.db-shm
+website/free-audit/*.db-wal
+
+# geo-app：构建产物与本地数据（data/ 含用户手机号，绝不能提交）
+geo-app/.next/
+geo-app/out/
+geo-app/data/
+geo-app/*.tsbuildinfo
+geo-app/next-env.d.ts
+
+# ---- 工作区本地产物与临时缓存（不入库）----
+.acl-recovery/
+.ima-cache/
+.spec-workflow/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+canvas/
+ima/
+
+# output/ 只保留脚本与文档，诊断产物数据目录体积大、可重建
+output/node_modules/
+output/__pycache__/
+output/geo-audit-verification/
+output/geo_wenshi/
+output/ima_1123_extract/
+
+# 环境安装脚本与本机临时抓取数据
+install-plugin-dsh-humanizer-zh.ps1
+cordis.patch.yml
+stats.json
+tesla_*.json
+tesla_*.txt
+nio_sources.json
+eng_*.txt
+eng_*.md
+test.docx
+({id
+
+# gate CLI 本机配置（含 .env 密钥）
+gate/

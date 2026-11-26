@@ -120,6 +120,58 @@ class StoreAndServiceTests(unittest.TestCase):
             self.assertIsNone(snapshot["website"]["grade"])
             self.assertEqual(snapshot["website"]["status"], "fetch_failed")
 
+    def test_landmarks_issue_is_labeled_and_actionable(self):
+        # Upstream LLMention scan (40 checks) returns issue ids "landmarks"
+        # (missing semantic landmarks header/main/footer) and "h1-single"
+        # (missing unique H1). The service must map both to Chinese labels and
+        # real recommendations — not fall back to the generic advice.
+        website_result = {
+            "score": 20, "grade": "F", "status": 200, "scoreBasis": "ok",
+            "checksPassed": 3, "checksRun": 40,
+            "dimensions": [{"id": "semantic-structure", "earned": 1, "possible": 8, "weight": 8}],
+            "issues": [
+                {"id": "landmarks", "evidence": "Found: none.", "fix_link": None},
+                {"id": "h1-single", "evidence": "No <h1> element found."},
+                {"id": "word-count", "evidence": "Only 27 words of visible text."},
+                {"id": "canonical", "evidence": "No rel=canonical link found."},
+                {"id": "jsonld-valid", "evidence": "No application/ld+json script found."},
+            ],
+        }
+        with tempfile.TemporaryDirectory() as tmp:
+            store, service, _ = make_service(tmp, website_result=website_result)
+            run_id, _, _ = store.create_run("示例品牌", "https://example.com/", "manufacturing", "工业制造 / OEM", False)
+            snapshot = execute(service, run_id, include_ai=False)
+            issues = snapshot["website"]["issues"]
+            labels = {i["id"]: i["label"] for i in issues}
+            self.assertIn("landmarks", labels)
+            self.assertNotEqual(labels["landmarks"], "landmarks", "landmark issue must carry a human label")
+            self.assertNotEqual(labels["h1-single"], "h1-single", "H1 issue must carry a human label")
+            recs = snapshot["website"]["recommendations"]
+            rec_titles = [r["title"] for r in recs]
+            self.assertIn("补齐语义化地标", rec_titles, f"landmark recommendation missing: {rec_titles}")
+            self.assertIn("设置唯一 H1 主标题", rec_titles, f"H1 recommendation missing: {rec_titles}")
+            self.assertEqual(len(recs), 5, "deduped recommendations should fill the top-5 slot")
+            self.assertEqual(snapshot["website"]["status"], "completed")
+
+    def test_unknown_issue_falls_back_to_generic_advice(self):
+        # An issue id we have not mapped (upstream adds a new check) must not
+        # break the report: it falls back to the generic advice and still
+        # shows up with its raw id as label.
+        website_result = {
+            "score": 40, "grade": "D", "status": 200, "scoreBasis": "ok",
+            "checksPassed": 10, "checksRun": 40,
+            "issues": [{"id": "some-brand-new-check", "evidence": "new upstream check"}],
+        }
+        with tempfile.TemporaryDirectory() as tmp:
+            store, service, _ = make_service(tmp, website_result=website_result)
+            run_id, _, _ = store.create_run("示例品牌", "https://example.com/", "manufacturing", "工业制造 / OEM", False)
+            snapshot = execute(service, run_id, include_ai=False)
+            issues = snapshot["website"]["issues"]
+            self.assertEqual(issues[0]["id"], "some-brand-new-check")
+            self.assertEqual(issues[0]["label"], "some-brand-new-check")
+            recs = snapshot["website"]["recommendations"]
+            self.assertEqual(recs[0]["title"], "核对该检查项并安排修复")
+
     def test_tokens_roles_and_delete(self):
         with tempfile.TemporaryDirectory() as tmp:
             store = AuditStore(Path(tmp) / "audit.db")
