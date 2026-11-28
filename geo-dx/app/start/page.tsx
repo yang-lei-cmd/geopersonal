@@ -93,16 +93,35 @@ const STATUS_LABEL: Record<string, string> = {
 };
 
 // ---------- 免费档的邮箱校验（服务端签 token，前端只负责状态机与脱敏展示） ----------
-type EmailVerifyStatus = "idle" | "checking" | "verified" | "error";
+// 后端有两种形态，前端都要兼容：
+//   method="code"  → 真发了 6 位验证码，两步：发码 → 确认；
+//   method="basic" → 没配 SMTP 的旧模式，一步直接拿 token。
+type EmailVerifyStatus = "idle" | "sending" | "codeSent" | "confirming" | "verified" | "error";
 
 interface EmailVerifyState {
   status: EmailVerifyStatus;
   email: string;
   token: string | null;
   message: string | null;
+  /** 两步模式的验证码输入：只留数字，最多 6 位 */
+  code: string;
+  /** 验证码有效分钟数：后端给了 expiresAt 就按它算，没给按 10 分钟说 */
+  ttlMinutes: number;
 }
 
-const EMPTY_EMAIL_VERIFY: EmailVerifyState = { status: "idle", email: "", token: null, message: null };
+/** 验证码位数、重发冷却与默认有效期（60s 冷却只是前端挡手快，真限流在服务端） */
+const CODE_LENGTH = 6;
+const RESEND_COOLDOWN_MS = 60 * 1000;
+const CODE_TTL_MINUTES = 10;
+
+const EMPTY_EMAIL_VERIFY: EmailVerifyState = {
+  status: "idle",
+  email: "",
+  token: null,
+  message: null,
+  code: "",
+  ttlMinutes: CODE_TTL_MINUTES,
+};
 const EMAIL_VERIFY_FALLBACK = "校验失败，请稍后再试";
 
 /** 前端脱敏：a***@b.com（留首字母与完整域名，够客户确认是自己填的那个） */
@@ -113,14 +132,50 @@ function maskEmail(email: string): string {
   return `${trimmed.slice(0, 1)}***@${trimmed.slice(at + 1)}`;
 }
 
-/** 取后端 message；拿不到就退到兜底话术，绝不把空字符串摆给客户 */
-function verifyMessageOf(data: unknown): string {
+/** 后端响应里的可读原因；没有就返回 null，由调用方决定自己的兜底话术 */
+function backendMessageOf(data: unknown): string | null {
   if (data && typeof data === "object") {
     const record = data as { message?: unknown; error?: unknown };
     if (typeof record.message === "string" && record.message.trim().length > 0) return record.message.trim();
     if (typeof record.error === "string" && record.error.trim().length > 0) return record.error.trim();
   }
-  return EMAIL_VERIFY_FALLBACK;
+  return null;
+}
+
+/** 取后端 message；拿不到就退到兜底话术，绝不把空字符串摆给客户 */
+function verifyMessageOf(data: unknown): string {
+  return backendMessageOf(data) ?? EMAIL_VERIFY_FALLBACK;
+}
+
+/** 后端错误码（CODE_WRONG / CODE_EXPIRED / CODE_TOO_MANY …）；没有就空串 */
+function verifyCodeOf(data: unknown): string {
+  if (data && typeof data === "object") {
+    const code = (data as { code?: unknown }).code;
+    if (typeof code === "string") return code.trim();
+  }
+  return "";
+}
+
+interface VerifyEmailResponse {
+  method?: unknown;
+  token?: unknown;
+  email?: unknown;
+  expiresAt?: unknown;
+}
+
+interface ConfirmEmailResponse {
+  email?: unknown;
+  token?: unknown;
+}
+
+/** 验证码有效窗口：优先按后端 expiresAt 算，算不出来就用默认 10 分钟 */
+function ttlMinutesOf(expiresAt: unknown): number {
+  const raw = typeof expiresAt === "number" ? expiresAt : typeof expiresAt === "string" ? Date.parse(expiresAt) : Number.NaN;
+  if (Number.isFinite(raw)) {
+    const minutes = Math.round((raw - Date.now()) / 60000);
+    if (minutes >= 1 && minutes <= 60) return minutes;
+  }
+  return CODE_TTL_MINUTES;
 }
 
 /** 草稿里是否有客户真的填过的东西（决定要不要显示「已恢复」） */
@@ -154,9 +209,17 @@ export default function StartPage(): React.ReactElement {
   const [statusUrl, setStatusUrl] = useState<string | null>(null);
   const [status, setStatus] = useState<StatusData | null>(null);
   const [busy, setBusy] = useState(false);
-  /** 免费档的邮箱校验：idle → checking → verified | error */
+  /**
+   * 免费档的邮箱校验：idle → sending → codeSent → confirming → verified | error
+   * （后端没配 SMTP 时 method=basic，发送即 verified，跳过 codeSent/confirming）
+   */
   const [emailInput, setEmailInput] = useState("");
   const [emailVerify, setEmailVerify] = useState<EmailVerifyState>(EMPTY_EMAIL_VERIFY);
+  /** 重发冷却：存「到期时间戳」，剩余秒数由 effect 按它算；清空/卸载即清定时器 */
+  const [resendDeadline, setResendDeadline] = useState<number | null>(null);
+  const [resendLeft, setResendLeft] = useState(0);
+  /** 等码阶段点「重新发送」时的忙标记：保持验证码界面不闪回邮箱输入框 */
+  const [emailSending, setEmailSending] = useState(false);
 
   const hydratedRef = useRef(false);
   const submittedRef = useRef(false);
@@ -166,6 +229,8 @@ export default function StartPage(): React.ReactElement {
   const freeMode = config?.freeMode === true;
   /** 免费档必须先拿到邮箱校验凭证；非免费档这块 UI 不出现，也不传该字段 */
   const emailVerified = emailVerify.status === "verified" && emailVerify.token !== null;
+  /** 两步模式的「等码」阶段：显示验证码输入框 + 确认 + 重发（basic 模式不会进这个分支） */
+  const emailCodeStep = emailVerify.status === "codeSent" || emailVerify.status === "confirming";
   const emailBlocked = freeMode && !emailVerified;
   const ready = engines?.ready ?? 0;
   /** 引擎状态还没读到时不能判定「没有引擎」；只有明确读到 0 才拦人 */
@@ -227,6 +292,23 @@ export default function StartPage(): React.ReactElement {
     }, 400);
     return () => clearTimeout(timer);
   }, [draft]);
+
+  // ---------- 验证码重发冷却：只认「到期时间戳」，定时器在 effect 里挂、卸载/清空时自动清 ----------
+  // 不用 setInterval 自己数数：改成每秒重算剩余秒数，切后台回来也不会越走越慢。
+  useEffect(() => {
+    if (resendDeadline === null) {
+      setResendLeft(0);
+      return;
+    }
+    const tick = (): void => {
+      const left = Math.max(0, Math.ceil((resendDeadline - Date.now()) / 1000));
+      setResendLeft(left);
+      if (left <= 0) setResendDeadline(null);
+    };
+    tick();
+    const timer = setInterval(tick, 500);
+    return () => clearInterval(timer);
+  }, [resendDeadline]);
 
   // ---------- 轮询：定时器先挂再首轮 tick ----------
   useEffect(() => {
@@ -382,6 +464,10 @@ export default function StartPage(): React.ReactElement {
     setStep(1);
     setEmailInput("");
     setEmailVerify(EMPTY_EMAIL_VERIFY);
+    // 倒计时也一起收掉：否则清空草稿后定时器还在后台跑、往旧邮箱的冷却上 setState
+    setResendDeadline(null);
+    setResendLeft(0);
+    setEmailSending(false);
     try {
       window.localStorage.removeItem(DRAFT_STORAGE_KEY);
     } catch {
@@ -389,41 +475,157 @@ export default function StartPage(): React.ReactElement {
     }
   }
 
+  /** 换一个邮箱：整套校验状态（含验证码与冷却）一起清掉 */
   function resetEmailVerify(): void {
     setEmailVerify(EMPTY_EMAIL_VERIFY);
+    setResendDeadline(null);
+    setResendLeft(0);
+    setEmailSending(false);
   }
 
-  /** 校验只问服务端「这个邮箱能不能收信」，前端不做第二套规则 */
-  async function verifyEmail(): Promise<void> {
-    if (emailVerify.status === "checking") return;
+  /**
+   * 第一步：请求发送验证码。
+   * 后端配了 SMTP → method="code"（pending，无 token），进 codeSent 等第二步；
+   * 没配 SMTP → method="basic"（带 token，旧直通模式），直接进 verified。
+   */
+  async function sendCode(): Promise<void> {
+    if (emailSending || emailVerify.status === "sending" || emailVerify.status === "confirming") return;
     const email = emailInput.trim();
     if (email.length === 0) {
       setEmailVerify({ ...EMPTY_EMAIL_VERIFY, status: "error", message: "请先填写邮箱地址。" });
       return;
     }
-    setEmailVerify({ status: "checking", email, token: null, message: null });
+    // 已经发过一次码的「重新发送」：留在等码界面（不闪回邮箱输入框），失败也留在原界面
+    const wasCodeSent = emailVerify.status === "codeSent";
+    if (wasCodeSent) {
+      setEmailSending(true);
+      setEmailVerify((prev) => ({ ...prev, message: null, code: "" }));
+    } else {
+      setEmailVerify({ status: "sending", email, token: null, message: null, code: "", ttlMinutes: CODE_TTL_MINUTES });
+    }
     try {
       const res = await fetch("/api/verify-email", {
         method: "POST",
         headers: { "content-type": "application/json" },
         body: JSON.stringify({ email }),
       });
-      const data = (await res.json().catch(() => null)) as
-        | { email?: unknown; token?: unknown; expiresAt?: unknown }
-        | null;
+      const data = (await res.json().catch(() => null)) as VerifyEmailResponse | null;
       if (!res.ok) {
-        setEmailVerify({ status: "error", email, token: null, message: verifyMessageOf(data) });
+        const message = res.status === 429 ? "发送太频繁，请稍后再试" : verifyMessageOf(data);
+        if (wasCodeSent) {
+          setEmailVerify((prev) => ({ ...prev, status: "codeSent", message }));
+        } else {
+          setEmailVerify({ status: "error", email, token: null, message, code: "", ttlMinutes: CODE_TTL_MINUTES });
+        }
+        return;
+      }
+      const method = typeof data?.method === "string" ? data.method : "basic";
+      const returnedEmail =
+        typeof data?.email === "string" && data.email.trim().length > 0 ? data.email.trim() : email;
+      if (method === "code") {
+        setEmailVerify({
+          status: "codeSent",
+          email: returnedEmail,
+          token: null,
+          message: null,
+          code: "",
+          ttlMinutes: ttlMinutesOf(data?.expiresAt),
+        });
+        setResendDeadline(Date.now() + RESEND_COOLDOWN_MS);
+        return;
+      }
+      // 旧直通模式：一步到位
+      if (typeof data?.token !== "string" || data.token.trim().length === 0) {
+        setEmailVerify({
+          status: "error",
+          email,
+          token: null,
+          message: "校验响应缺少凭证，请稍后再试",
+          code: "",
+          ttlMinutes: CODE_TTL_MINUTES,
+        });
+        return;
+      }
+      setEmailInput(returnedEmail);
+      setEmailVerify({
+        status: "verified",
+        email: returnedEmail,
+        token: data.token,
+        message: null,
+        code: "",
+        ttlMinutes: CODE_TTL_MINUTES,
+      });
+      setResendDeadline(null);
+    } catch {
+      if (wasCodeSent) {
+        setEmailVerify((prev) => ({ ...prev, status: "codeSent", message: EMAIL_VERIFY_FALLBACK }));
+      } else {
+        setEmailVerify({
+          status: "error",
+          email,
+          token: null,
+          message: EMAIL_VERIFY_FALLBACK,
+          code: "",
+          ttlMinutes: CODE_TTL_MINUTES,
+        });
+      }
+    } finally {
+      setEmailSending(false);
+    }
+  }
+
+  /** 第二步：确认验证码，换成真正可提交的 token。码错留在 codeSent 让客户改了重试 */
+  async function confirmCode(): Promise<void> {
+    if (emailVerify.status !== "codeSent") return;
+    const email = emailVerify.email;
+    const code = emailVerify.code;
+    if (code.length !== CODE_LENGTH) {
+      setEmailVerify((prev) => ({ ...prev, message: `请输入 ${CODE_LENGTH} 位验证码。` }));
+      return;
+    }
+    setEmailVerify((prev) => ({ ...prev, status: "confirming", message: null }));
+    try {
+      const res = await fetch("/api/verify-email/confirm", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ email, code }),
+      });
+      const data = (await res.json().catch(() => null)) as ConfirmEmailResponse | null;
+      if (!res.ok) {
+        const errorCode = verifyCodeOf(data);
+        const message =
+          errorCode === "CODE_WRONG"
+            ? (backendMessageOf(data) ?? "验证码不对，请重试")
+            : errorCode === "CODE_EXPIRED"
+              ? (backendMessageOf(data) ?? "验证码已过期，请重新发送")
+              : errorCode === "CODE_TOO_MANY" || res.status === 429
+                ? (backendMessageOf(data) ?? "提交太频繁，请稍后再试")
+                : verifyMessageOf(data);
+        setEmailVerify((prev) => ({ ...prev, status: "codeSent", message }));
+        // 过期/限流：立刻放开重发；码错则保留冷却，别让「猜错」变成「随便再发一封」
+        if (errorCode === "CODE_EXPIRED" || errorCode === "CODE_TOO_MANY" || res.status === 429) {
+          setResendDeadline(null);
+        }
         return;
       }
       if (typeof data?.token !== "string" || data.token.trim().length === 0) {
-        setEmailVerify({ status: "error", email, token: null, message: "校验响应缺少凭证，请稍后再试" });
+        setEmailVerify((prev) => ({ ...prev, status: "codeSent", message: "校验响应缺少凭证，请稍后再试" }));
         return;
       }
-      const verifiedEmail = typeof data.email === "string" && data.email.trim().length > 0 ? data.email.trim() : email;
+      const verifiedEmail =
+        typeof data?.email === "string" && data.email.trim().length > 0 ? data.email.trim() : email;
       setEmailInput(verifiedEmail);
-      setEmailVerify({ status: "verified", email: verifiedEmail, token: data.token, message: null });
+      setEmailVerify({
+        status: "verified",
+        email: verifiedEmail,
+        token: data.token,
+        message: null,
+        code: "",
+        ttlMinutes: CODE_TTL_MINUTES,
+      });
+      setResendDeadline(null);
     } catch {
-      setEmailVerify({ status: "error", email, token: null, message: EMAIL_VERIFY_FALLBACK });
+      setEmailVerify((prev) => ({ ...prev, status: "codeSent", message: EMAIL_VERIFY_FALLBACK }));
     }
   }
 
@@ -721,9 +923,10 @@ export default function StartPage(): React.ReactElement {
                     )}
 
                     <div className="field">
-                      <label htmlFor="verify-email">邮箱校验</label>
+                      <label htmlFor={emailCodeStep ? "verify-email-code" : "verify-email"}>邮箱校验</label>
                       <span className="hint" id="verify-email-hint">
-                        免费体检前先确认一下邮箱（只校验格式，不发验证码；QQ/163/Gmail 都可以用）。
+                        免费体检前先确认这个邮箱能收信：我们会发一封含 {CODE_LENGTH} 位验证码的邮件，{" "}
+                        {CODE_TTL_MINUTES} 分钟内有效（QQ/163/Gmail 都可以用）。
                       </span>
                       {emailVerified ? (
                         <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 8 }}>
@@ -739,6 +942,73 @@ export default function StartPage(): React.ReactElement {
                             换一个
                           </button>
                         </div>
+                      ) : emailCodeStep ? (
+                        <>
+                          <p className="note" style={{ margin: 0 }}>
+                            验证码已发到 {maskEmail(emailVerify.email)}，{emailVerify.ttlMinutes} 分钟内有效。
+                          </p>
+                          <div style={{ display: "flex", flexWrap: "wrap", gap: 8 }}>
+                            <input
+                              id="verify-email-code"
+                              type="text"
+                              inputMode="numeric"
+                              autoComplete="one-time-code"
+                              value={emailVerify.code}
+                              maxLength={CODE_LENGTH}
+                              placeholder={`${CODE_LENGTH} 位数字`}
+                              aria-label="邮箱验证码"
+                              aria-describedby="verify-email-hint"
+                              disabled={emailSending || emailVerify.status === "confirming"}
+                              style={{ flex: "1 1 140px", minWidth: 0, letterSpacing: "0.3em" }}
+                              onChange={(event) => {
+                                // 只留数字：粘贴「验证码 123456」也能直接用
+                                const digits = event.target.value.replace(/\D/g, "").slice(0, CODE_LENGTH);
+                                setEmailVerify((prev) => ({ ...prev, code: digits, message: null }));
+                              }}
+                              onKeyDown={(event) => {
+                                if (event.key === "Enter") {
+                                  event.preventDefault();
+                                  void confirmCode();
+                                }
+                              }}
+                            />
+                            <button
+                              type="button"
+                              className="btn-ghost"
+                              style={{ padding: "6px 12px", whiteSpace: "nowrap" }}
+                              onClick={() => void confirmCode()}
+                              disabled={
+                                emailSending ||
+                                emailVerify.status === "confirming" ||
+                                emailVerify.code.length !== CODE_LENGTH
+                              }
+                            >
+                              {emailVerify.status === "confirming" ? "确认中…" : "确认"}
+                            </button>
+                            <button
+                              type="button"
+                              className="btn-ghost"
+                              style={{ padding: "6px 12px", whiteSpace: "nowrap" }}
+                              onClick={() => void sendCode()}
+                              disabled={emailSending || emailVerify.status === "confirming" || resendLeft > 0}
+                            >
+                              {emailSending
+                                ? "发送中…"
+                                : resendLeft > 0
+                                  ? `重新发送（${resendLeft}s）`
+                                  : "重新发送"}
+                            </button>
+                            <button
+                              type="button"
+                              className="btn-ghost"
+                              style={{ padding: "6px 12px", whiteSpace: "nowrap" }}
+                              onClick={resetEmailVerify}
+                              disabled={emailSending || emailVerify.status === "confirming"}
+                            >
+                              换个邮箱
+                            </button>
+                          </div>
+                        </>
                       ) : (
                         <div style={{ display: "flex", flexWrap: "wrap", gap: 8 }}>
                           <input
@@ -749,7 +1019,7 @@ export default function StartPage(): React.ReactElement {
                             placeholder="you@company.com"
                             autoComplete="email"
                             aria-describedby="verify-email-hint"
-                            disabled={emailVerify.status === "checking"}
+                            disabled={emailVerify.status === "sending"}
                             style={{ flex: "1 1 220px", minWidth: 0 }}
                             onChange={(event) => {
                               setEmailInput(event.target.value);
@@ -759,7 +1029,7 @@ export default function StartPage(): React.ReactElement {
                             onKeyDown={(event) => {
                               if (event.key === "Enter") {
                                 event.preventDefault();
-                                void verifyEmail();
+                                void sendCode();
                               }
                             }}
                           />
@@ -767,16 +1037,21 @@ export default function StartPage(): React.ReactElement {
                             type="button"
                             className="btn-ghost"
                             style={{ padding: "6px 12px", whiteSpace: "nowrap" }}
-                            onClick={() => void verifyEmail()}
-                            disabled={emailVerify.status === "checking"}
+                            onClick={() => void sendCode()}
+                            disabled={emailVerify.status === "sending"}
                           >
-                            {emailVerify.status === "checking" ? "校验中…" : "验证邮箱"}
+                            {emailVerify.status === "sending" ? "发送中…" : "发送验证码"}
                           </button>
                         </div>
                       )}
                       {emailVerify.status === "error" && (
                         <ul className="err" role="alert">
                           <li>{emailVerify.message ?? EMAIL_VERIFY_FALLBACK}</li>
+                        </ul>
+                      )}
+                      {emailCodeStep && emailVerify.message !== null && (
+                        <ul className="err" role="alert">
+                          <li>{emailVerify.message}</li>
                         </ul>
                       )}
                     </div>
