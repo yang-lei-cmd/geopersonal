@@ -1,0 +1,58 @@
+# ============================================================
+# 单机上线：docker compose up -d --build
+#
+# 三个硬约束（别改）：
+#   1. 只能起 **一个** app 副本。队列是进程内内存的，起两个副本会出现
+#      「A 副本重启把 B 副本正在跑的作业标成失败」（启动调谐只看自己进程的队列）。
+#   2. data/ 必须是宿主机目录或命名卷。作业、工件、签名密钥都在里面；
+#      容器重建时丢了它 = 客户报告全没，且所有旧报告链接失效（secret 重新生成）。
+#   3. 环境变量走 .env.local（compose 的 env_file），不要写进镜像。
+#
+# 备份：data/ 每天 tar 一次即可（jobs.json + runs/ + leads.json + result-secret）。
+# ============================================================
+services:
+  app:
+    build:
+      context: .
+      dockerfile: Dockerfile
+      # 国内网络默认走镜像站；要换源直接覆盖这两个变量即可（.env.local 或命令行）：
+      #   BASE_IMAGE=docker.io/library/node:22-alpine NPM_REGISTRY= docker compose up -d --build
+      args:
+        BASE_IMAGE: ${BASE_IMAGE:-docker.m.daocloud.io/library/node:22-alpine}
+        NPM_REGISTRY: ${NPM_REGISTRY:-https://registry.npmmirror.com}
+    image: geo-dx:1
+    container_name: geo-dx
+    restart: unless-stopped
+    env_file:
+      - .env.local
+    environment:
+      NODE_ENV: production
+      PORT: "3220"
+      # 数据目录指向挂载点；不设这个变量就会写到容器内的 /app/data 临时层
+      GEO_DATA_DIR: /app/data
+      # 时区：报告里的时间戳按这个时区展示
+      TZ: Asia/Shanghai
+    ports:
+      # 只绑本机：TLS 由宿主机上的 Caddy/nginx 终结，不要把 3220 直接暴露到公网
+      - "127.0.0.1:3220:3220"
+    volumes:
+      - ./data:/app/data
+    healthcheck:
+      # 打 /api/health 但不带 ?strict=1：验的是「没挂」（数据目录可写、jobs.json 可读、
+      # 队列没卡死）。degraded（0 家引擎 / 最近作业全灭）仍返回 200，所以 (healthy)
+      # **不代表「能接单」**——引擎是否可用看 /api/health 的 status 字段。
+      # 有意不用 strict：引擎全挂时不该让容器反复重启，客户还能进去看旧报告。
+      test:
+        - CMD
+        - node
+        - -e
+        - "fetch('http://127.0.0.1:'+(process.env.PORT||3220)+'/api/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 20s
+    logging:
+      driver: json-file
+      options:
+        max-size: "20m"
+        max-file: "5"

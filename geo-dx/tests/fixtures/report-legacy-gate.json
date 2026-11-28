@@ -1,0 +1,228 @@
+{
+  "runId": "dx_20261126141649_5vemcg",
+  "createdAt": "2026-11-26T14:17:16.386Z",
+  "brandName": "品牌A",
+  "industry": null,
+  "categoryTerm": "品类占位",
+  "spec": {
+    "profile": "standard",
+    "rounds": 2,
+    "questions": [
+      {
+        "id": "awareness",
+        "intent": "品牌认知",
+        "text": "（已脱敏题面 1）"
+      },
+      {
+        "id": "recommend",
+        "intent": "品类推荐",
+        "text": "（已脱敏题面 2）"
+      },
+      {
+        "id": "reputation",
+        "intent": "口碑评价",
+        "text": "（已脱敏题面 3）"
+      },
+      {
+        "id": "trust",
+        "intent": "口碑对比",
+        "text": "（已脱敏题面 4）"
+      }
+    ],
+    "engines": [
+      "deepseek"
+    ],
+    "plannedCalls": 8
+  },
+  "sample": {
+    "planned": 8,
+    "executed": 8,
+    "valid": 8,
+    "mentioned": 8,
+    "skipped": 0,
+    "failed": 0,
+    "unit": "call"
+  },
+  "mentionRate": {
+    "p": 1,
+    "n": 8,
+    "ci95": [
+      0.6756,
+      1
+    ]
+  },
+  "byEngine": [
+    {
+      "engine": "deepseek",
+      "name": "DeepSeek",
+      "status": "ok",
+      "rate": {
+        "p": 1,
+        "n": 8,
+        "ci95": [
+          0.6756,
+          1
+        ]
+      },
+      "errorCode": null
+    }
+  ],
+  "citationDomains": [],
+  "citationDomainMeta": {
+    "citedAnswers": 0,
+    "totalAnswers": 8,
+    "distinctDomains": 0
+  },
+  "competitorMentions": [
+    {
+      "name": "品牌A",
+      "role": "brand",
+      "answers": 8,
+      "hits": 8,
+      "rate": {
+        "p": 1,
+        "n": 8,
+        "ci95": [
+          0.6756,
+          1
+        ]
+      },
+      "hitQuestions": [
+        "（已脱敏题面 1）",
+        "（已脱敏题面 2）",
+        "（已脱敏题面 3）",
+        "（已脱敏题面 4）"
+      ]
+    },
+    {
+      "name": "竞品B",
+      "role": "competitor",
+      "answers": 8,
+      "hits": 4,
+      "rate": {
+        "p": 0.5,
+        "n": 8,
+        "ci95": [
+          0.2152,
+          0.7848
+        ]
+      },
+      "hitQuestions": [
+        "（已脱敏题面 2）",
+        "（已脱敏题面 4）"
+      ]
+    }
+  ],
+  "gate": {
+    "status": "skipped",
+    "reason": "只有 DeepSeek 一条链路有足够回答，无法做跨链一致性校验：本报告的读数按单链路看，不代表市场共识。",
+    "thresholds": {
+      "minJaccard": 0.15,
+      "maxDelta": 0.35
+    },
+    "chains": [],
+    "jaccard": null,
+    "mentionDelta": null
+  },
+  "evidence": [
+    {
+      "engine": "deepseek",
+      "question": "（已脱敏题面 1）",
+      "answer": "（已脱敏的 AI 回答原文）",
+      "brandMentioned": true,
+      "explicitUnknown": false,
+      "judged": "observed",
+      "round": 1
+    },
+    {
+      "engine": "deepseek",
+      "question": "（已脱敏题面 1）",
+      "answer": "（已脱敏的 AI 回答原文）",
+      "brandMentioned": true,
+      "explicitUnknown": false,
+      "judged": "observed",
+      "round": 2
+    },
+    {
+      "engine": "deepseek",
+      "question": "（已脱敏题面 2）",
+      "answer": "（已脱敏的 AI 回答原文）",
+      "brandMentioned": true,
+      "explicitUnknown": false,
+      "judged": "observed",
+      "round": 1
+    },
+    {
+      "engine": "deepseek",
+      "question": "（已脱敏题面 2）",
+      "answer": "（已脱敏的 AI 回答原文）",
+      "brandMentioned": true,
+      "explicitUnknown": false,
+      "judged": "observed",
+      "round": 2
+    },
+    {
+      "engine": "deepseek",
+      "question": "（已脱敏题面 3）",
+      "answer": "（已脱敏的 AI 回答原文）",
+      "brandMentioned": true,
+      "explicitUnknown": false,
+      "judged": "observed",
+      "round": 1
+    },
+    {
+      "engine": "deepseek",
+      "question": "（已脱敏题面 3）",
+      "answer": "（已脱敏的 AI 回答原文）",
+      "brandMentioned": true,
+      "explicitUnknown": false,
+      "judged": "observed",
+      "round": 2
+    },
+    {
+      "engine": "deepseek",
+      "question": "（已脱敏题面 4）",
+      "answer": "（已脱敏的 AI 回答原文）",
+      "brandMentioned": true,
+      "explicitUnknown": false,
+      "judged": "observed",
+      "round": 1
+    },
+    {
+      "engine": "deepseek",
+      "question": "（已脱敏题面 4）",
+      "answer": "（已脱敏的 AI 回答原文）",
+      "brandMentioned": true,
+      "explicitUnknown": false,
+      "judged": "observed",
+      "round": 2
+    }
+  ],
+  "engineStatus": [
+    {
+      "engine": "deepseek",
+      "name": "DeepSeek",
+      "status": "ok",
+      "calls": 8,
+      "ok": 8,
+      "failed": 0,
+      "errorCode": null
+    }
+  ],
+  "cost": {
+    "aiCalls": 8,
+    "chains": 1,
+    "note": "共发出 8 次 AI 调用（计划 8 次），全部为各家平台的直连 API，按各平台公开价格自行结算。"
+  },
+  "warnings": [
+    "以下引擎未配置 API Key，未纳入本次计划：通义千问、豆包、Kimi、智谱 GLM。补齐后重跑会得到更稳的结论。",
+    "本次回答都没有给出可解析的引用域名：这不等于「没有信源」，只说明这一批回答没有引用行为。"
+  ],
+  "limits": [
+    "只测 AI 回答层：报告里每个数字都来自 AI 平台对本次题面的真实回答，不含内容平台语料、不含联网检索、不含第三方扫描。",
+    "单次快照：回答是「此刻这个模型这样回答」，模型版本、温度、上下文都会让它漂移；不给时间序列结论。",
+    "文本出现 ≠ 被推荐：提及率只统计品牌文本是否出现，不判推荐位次、不判情感、不判事实准确性。",
+    "不做主体消歧：同名不同主体（如「苹果」公司 vs 水果）仍需人工复核，报告只给可回溯原文。",
+    "未测就是未测：没有有效回答时显示「未测」，不显示 0%，也不用历史数据顶替。"
+  ]
+}

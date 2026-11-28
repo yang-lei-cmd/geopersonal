@@ -1,0 +1,33 @@
+{
+  "type": "module",
+  "name": "geo-dx",
+  "version": "1.0.0",
+  "private": true,
+  "packageManager": "pnpm@12.18.0",
+  "description": "GEO 诊断系统 v2 —— 只用 AI 平台直连的回答层诊断（重建版）",
+  "scripts": {
+    "dev": "next dev -p 3220",
+    "dev:cloud": "node scripts/dev-cloud.mjs",
+    "start:cloud": "node scripts/dev-cloud.mjs --start",
+    "build": "next build",
+    "start": "next start -p 3220",
+    "typecheck": "tsc --noEmit --incremental false",
+    "check:egress": "node scripts/check-egress.mjs",
+    "lint": "node scripts/check-egress.mjs && tsc --noEmit --incremental false",
+    "test": "tsx --test tests/*.test.mts",
+    "smoke": "tsx scripts/smoke.mts",
+    "probe": "tsx scripts/probe-engine.mts"
+  },
+  "dependencies": {
+    "next": "15.5.29",
+    "react": "18.3.1",
+    "react-dom": "18.3.1"
+  },
+  "devDependencies": {
+    "@types/node": "20.14.10",
+    "@types/react": "18.3.3",
+    "@types/react-dom": "18.3.0",
+    "tsx": "4.21.0",
+    "typescript": "5.5.3"
+  }
+}

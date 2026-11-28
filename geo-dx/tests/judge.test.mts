@@ -1,0 +1,75 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { coreBrandName, judgeBrandText, normalizeText } from "../lib/judge.ts";
+
+test("全角与大小写归一化后仍能命中", () => {
+  const judged = judgeBrandText("我推荐ＡＢＣ科技，续航不错。", "abc科技");
+  assert.equal(judged.brandMentioned, true);
+  assert.equal(judged.explicitUnknown, false);
+});
+
+test("品牌名带空格或全角标点时按去分隔符再匹配", () => {
+  assert.equal(judgeBrandText("小米 科技的产品线很长。", "小米科技").brandMentioned, true);
+  assert.equal(judgeBrandText("小米·科技的产品线很长。", "小米科技").brandMentioned, true);
+});
+
+test("品牌名只出现在拒答句里 → 判明确拒答，不算提及", () => {
+  const judged = judgeBrandText("抱歉，我不了解这个品牌，也没有相关公开信息。".replace("这个品牌", "某某科技"), "某某科技");
+  assert.equal(judged.brandMentioned, false);
+  assert.equal(judged.explicitUnknown, true);
+  assert.ok(judged.matched.length >= 1);
+});
+
+test("拒答句与实质句并存时，以实质句为准（不能一句「不了解」把整条杀掉）", () => {
+  const answer = "我不了解某某科技的财务状况。不过某某科技的扫地机确实口碑不错，很多评测都提到它。";
+  const judged = judgeBrandText(answer, "某某科技");
+  assert.equal(judged.brandMentioned, true);
+  assert.equal(judged.explicitUnknown, false);
+});
+
+test("完全没出现品牌名 → 既不提及也不算拒答", () => {
+  const judged = judgeBrandText("这个品类里还有不少小众品牌，建议按预算挑选。", "某某科技");
+  assert.equal(judged.brandMentioned, false);
+  assert.equal(judged.explicitUnknown, false);
+  assert.deepEqual(judged.matched, []);
+});
+
+test("空回答与空品牌名不产生误判", () => {
+  assert.deepEqual(judgeBrandText("", "某某科技"), { brandMentioned: false, explicitUnknown: false, matched: [] });
+  assert.deepEqual(judgeBrandText("某某科技不错", "  "), { brandMentioned: false, explicitUnknown: false, matched: [] });
+});
+
+test("matched 片段截断到 60 字以内，最多 3 条", () => {
+  const long = `某某科技的${"优点".repeat(80)}。`;
+  const judged = judgeBrandText(`${long}${long}${long}${long}`, "某某科技");
+  assert.equal(judged.matched.length, 3);
+  for (const item of judged.matched) assert.ok(item.length <= 61, item);
+});
+
+test("normalizeText 把全角空格与多余空白压掉", () => {
+  assert.equal(normalizeText("  Ａ  Ｂ\u3000Ｃ "), "a b c");
+});
+
+test("注册名含通用后缀时，回答只说核心名也算提及（蔚来汽车 → 蔚来）", () => {
+  const answer = "蔚来（NIO）是中国一家定位高端的智能电动汽车品牌，换电体系是它的核心差异点。";
+  const judgement = judgeBrandText(answer, "蔚来汽车");
+  assert.equal(judgement.brandMentioned, true);
+  assert.equal(judgement.explicitUnknown, false);
+});
+
+test("核心名只在拒答句里出现，仍然算明确拒答", () => {
+  const judgement = judgeBrandText("抱歉，我不了解蔚来这个品牌，无法评价。", "蔚来汽车");
+  assert.equal(judgement.brandMentioned, false);
+  assert.equal(judgement.explicitUnknown, true);
+});
+
+test("去后缀不会把品牌名削成单字，也不会对纯 ASCII 短名乱猜", () => {
+  assert.equal(coreBrandName("汽车"), null);
+  assert.equal(coreBrandName("ab科技"), null);
+  assert.equal(coreBrandName("abcdef"), null);
+  // 只削一次后缀（规则可预测）：有限公司削掉后停手，不会连「科技」一起削没
+  assert.equal(coreBrandName("深圳某某科技有限公司"), "深圳某某科技");
+  // 去掉后缀后仍是完整品牌名
+  assert.equal(coreBrandName("小米之家"), "小米");
+});
+

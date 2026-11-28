@@ -1,0 +1,22 @@
+node_modules
+.pnpm-store
+.next
+out
+data
+logs
+*.log
+.env
+.env.local
+.env.*.local
+# 其它变体（.env.production / .env.staging …）同样不能进构建上下文：
+# `COPY . .` 会把它们打进 builder 层，而镜像是推到镜像库的。
+.env*
+!.env.example
+*.pem
+*.key
+.git
+.gitignore
+tmp-*.mts
+.tmp-*
+docs/shot-*.png
+.health-watch-state.json

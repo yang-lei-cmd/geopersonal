@@ -1,0 +1,877 @@
+"use client";
+
+// ============================================================
+// /start —— 给终端客户填写的四步向导
+//
+// 设计纪律（与 lib/intake.ts 的分工）：
+//   1) 校验、提交体、草稿读写一律走 lib/intake.ts 的纯函数。页面里不写第二套规则，
+//      否则会出现「下一步能点、提交被 400 打回来」——客户只会觉得我们坏掉了。
+//   2) 每一步只渲染当前步：四步全铺在一页，客户看到 20 个字段只会关掉页面。
+//   3) 按钮禁用必须给原因：灰着不解释，等于把「为什么不能继续」藏起来。
+//   4) 页面上只出现「几家引擎可用」这个数字；环境变量名、模型名一律不出现。
+// ============================================================
+import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { useEffect, useRef, useState } from "react";
+import {
+  DRAFT_STORAGE_KEY,
+  INTAKE_PROFILES,
+  INTAKE_STEPS,
+  MAX_BRAND,
+  MAX_COMPETITORS,
+  MAX_COMPETITOR_LEN,
+  MAX_QUESTIONS,
+  MAX_QUESTION_LEN,
+  STEP_LABEL,
+  buildSubmitPayload,
+  canAdvance,
+  effectiveProfile,
+  emptyDraft,
+  nextStep,
+  parseDraft,
+  prevStep,
+  questionsOf,
+  serializeDraft,
+  validateStep,
+  type IntakeDraft,
+  type IntakeProfile,
+  type IntakeStep,
+} from "@/lib/intake";
+import { estimateQuestionCount } from "@/lib/sampling";
+import { canSubmit, pollAction } from "@/lib/ui-state";
+
+interface IndustryItem {
+  id: string;
+  name: string;
+  baselineTerm: string | null;
+}
+
+interface EngineState {
+  ready: number;
+  total: number;
+}
+
+interface ConfigState {
+  freeMode: boolean;
+  profile: string;
+  perIpMax: number;
+  globalDailyMax: number;
+  reportTtlDays: number;
+  privacyVersion: string;
+}
+
+interface StageState {
+  status: string;
+  note: string | null;
+}
+
+interface StatusData {
+  status: string;
+  stages: Record<string, StageState>;
+  error: { code: string; message: string } | null;
+  resultUrl?: string | null;
+}
+
+const PROFILE_LABEL: Record<IntakeProfile, string> = {
+  quick: "快速（3 题 × 1 轮）",
+  standard: "标准（4 题 × 2 轮）",
+  baseline: "基线（最多 8 题 × 3 轮）",
+};
+
+const STAGE_LABEL: Record<string, string> = {
+  collect: "采集",
+  stats: "统计",
+  gate: "闸口",
+};
+
+const STATUS_LABEL: Record<string, string> = {
+  queued: "排队中",
+  pending: "等待中",
+  running: "执行中",
+  succeeded: "已完成",
+  failed: "失败",
+};
+
+/** 草稿里是否有客户真的填过的东西（决定要不要显示「已恢复」） */
+function draftHasContent(draft: IntakeDraft): boolean {
+  return Boolean(
+    draft.brandName.trim() ||
+      draft.officialSite.trim() ||
+      draft.industry.trim() ||
+      draft.categoryTerm.trim() ||
+      draft.questionsText.trim() ||
+      draft.competitors.some((item) => item.trim().length > 0),
+  );
+}
+
+export default function StartPage(): React.ReactElement {
+  const router = useRouter();
+
+  const [step, setStep] = useState<IntakeStep>(1);
+  const [draft, setDraft] = useState<IntakeDraft>(() => emptyDraft());
+  const [industries, setIndustries] = useState<IndustryItem[]>([]);
+  const [engines, setEngines] = useState<EngineState | null>(null);
+  const [enginesError, setEnginesError] = useState(false);
+  const [config, setConfig] = useState<ConfigState | null>(null);
+  const [configError, setConfigError] = useState(false);
+
+  const [recovered, setRecovered] = useState(false);
+  const [dirty, setDirty] = useState(false);
+  const [submitErrors, setSubmitErrors] = useState<string[]>([]);
+  /** 提交错误只在「当前步」显示；换步就清掉，避免上一屏的报错跑到下一屏 */
+  const [jobId, setJobId] = useState<string | null>(null);
+  const [statusUrl, setStatusUrl] = useState<string | null>(null);
+  const [status, setStatus] = useState<StatusData | null>(null);
+  const [busy, setBusy] = useState(false);
+
+  const hydratedRef = useRef(false);
+  const submittedRef = useRef(false);
+  const titleRef = useRef<HTMLHeadingElement | null>(null);
+  const lastFocusedStepRef = useRef<IntakeStep | null>(null);
+
+  const freeMode = config?.freeMode === true;
+  const ready = engines?.ready ?? 0;
+  /** 引擎状态还没读到时不能判定「没有引擎」；只有明确读到 0 才拦人 */
+  const enginesBlocked = engines !== null && engines.ready === 0;
+  const configLoading = step === 3 && config === null && !configError;
+
+  // ---------- 服务端边界：行业、引擎家数、免费档 ----------
+  useEffect(() => {
+    void fetch("/api/industries")
+      .then((res) => res.json())
+      .then((data: { items?: IndustryItem[] }) => setIndustries(Array.isArray(data.items) ? data.items : []))
+      .catch(() => setIndustries([]));
+
+    void fetch("/api/engines")
+      .then((res) => res.json())
+      .then((data: { ready?: unknown; total?: unknown }) => {
+        if (typeof data.ready !== "number") throw new Error("引擎状态格式不符");
+        setEngines({ ready: data.ready, total: typeof data.total === "number" ? data.total : 0 });
+      })
+      .catch(() => setEnginesError(true));
+
+    void fetch("/api/config")
+      .then((res) => res.json())
+      .then((data: ConfigState) => {
+        if (typeof data.freeMode !== "boolean") throw new Error("服务端口径格式不符");
+        setConfig(data);
+      })
+      .catch(() => setConfigError(true));
+  }, []);
+
+  // ---------- 草稿恢复：只读，不改任何已有规则 ----------
+  useEffect(() => {
+    try {
+      const parsed = parseDraft(window.localStorage.getItem(DRAFT_STORAGE_KEY));
+      if (parsed) {
+        setDraft(parsed);
+        if (draftHasContent(parsed)) setRecovered(true);
+      }
+    } catch {
+      // 隐私模式 / 存储被禁用：读不到就当空表开始，不打断填写
+    }
+    hydratedRef.current = true;
+  }, []);
+
+  // ---------- 草稿落盘：400ms 防抖；空表不写（清空后不留空壳） ----------
+  useEffect(() => {
+    if (!hydratedRef.current || submittedRef.current) return;
+    const timer = setTimeout(() => {
+      if (submittedRef.current) return;
+      try {
+        if (!draftHasContent(draft)) {
+          window.localStorage.removeItem(DRAFT_STORAGE_KEY);
+          return;
+        }
+        window.localStorage.setItem(DRAFT_STORAGE_KEY, serializeDraft(draft));
+      } catch {
+        // 写不进去不影响本次填写
+      }
+    }, 400);
+    return () => clearTimeout(timer);
+  }, [draft]);
+
+  // ---------- 轮询：定时器先挂再首轮 tick ----------
+  useEffect(() => {
+    if (!jobId || !statusUrl) return;
+    let alive = true;
+    let timer: ReturnType<typeof setInterval> | null = null;
+    const stop = (): void => {
+      if (timer !== null) {
+        clearInterval(timer);
+        timer = null;
+      }
+    };
+    const tick = async (): Promise<void> => {
+      if (!alive) return;
+      try {
+        const res = await fetch(statusUrl, { cache: "no-store" });
+        // 404 = 服务端明确说「没有这个作业」→ 停轮询并说清楚；
+        // 503 = 云端暂时取不到（可重试）→ 继续轮询。
+        if (res.status === 404) {
+          stop();
+          if (alive) {
+            setSubmitErrors(["这份诊断报告不存在或已过期（可能已被删除），请重新提交一次。"]);
+          }
+          return;
+        }
+        if (!res.ok) return;
+        const data = (await res.json()) as StatusData;
+        if (!alive) return;
+        setStatus(data);
+        const action = pollAction(data);
+        if (action === "redirect" && typeof data.resultUrl === "string") {
+          stop();
+          router.push(data.resultUrl);
+          return;
+        }
+        if (action === "stop") stop();
+      } catch {
+        // 网络抖动不打断轮询，下一轮再试
+      }
+    };
+    // 先挂定时器再打第一枪：否则首轮若立刻拿到终态，stop() 时 timer 还是 null，
+    // 定时器反而漏在外面继续打服务端。
+    timer = setInterval(() => {
+      void tick();
+    }, 2500);
+    void tick();
+    return () => {
+      alive = false;
+      stop();
+    };
+  }, [jobId, statusUrl, router]);
+
+  // ---------- 步骤切换后把焦点移到该步标题（首屏不抢焦点） ----------
+  useEffect(() => {
+    if (jobId !== null) return;
+    if (lastFocusedStepRef.current === null) {
+      lastFocusedStepRef.current = step;
+      return;
+    }
+    if (lastFocusedStepRef.current === step) return;
+    lastFocusedStepRef.current = step;
+    titleRef.current?.focus();
+  }, [step, jobId]);
+
+  // ---------- 派生值 ----------
+  const selectedIndustry = industries.find((item) => item.id === draft.industry);
+  const suggestedTerm = selectedIndustry?.baselineTerm ?? "";
+  const industryName = selectedIndustry?.name ?? "";
+
+  const hasCategory = Boolean((draft.categoryTerm || suggestedTerm).trim());
+  const hasCompetitor = draft.competitors.some((item) => item.trim().length > 0);
+  const customQuestions = questionsOf(draft);
+
+  // 「本次会跑几次」与服务端同口径：题面里依赖品类词/竞品的模板生不成就不算，
+  // 写死数字会让客户看到的计划数和报告里的分母对不上。
+  const questionCount = freeMode
+    ? estimateQuestionCount("standard", { hasCategory, hasCompetitor })
+    : customQuestions.length > 0
+      ? Math.min(customQuestions.length, MAX_QUESTIONS)
+      : estimateQuestionCount(effectiveProfile(draft), { hasCategory, hasCompetitor });
+
+  const roundsForPlan = freeMode
+    ? 2
+    : Number.isFinite(draft.rounds)
+      ? Math.min(5, Math.max(1, Math.floor(draft.rounds)))
+      : 0;
+  const plannedCalls = questionCount * roundsForPlan * ready;
+
+  const fieldErrors = validateStep(step, draft, { freeMode });
+  const advanceOk = canAdvance(step, draft, { freeMode });
+  // 首次进入不拿红字迎接客户：没动过表单时只在按钮旁给一句原因；
+  // 动过之后（或已经进入后续步骤）再把 validateStep 的完整清单摆出来。
+  const showFieldErrors = dirty || step > 1;
+  const errorList = Array.from(new Set(showFieldErrors ? [...fieldErrors, ...submitErrors] : submitErrors));
+
+  const gateReason = enginesBlocked
+    ? "当前没有可用的 AI 引擎，暂时无法继续。请联系管理员配置后再试。"
+    : configLoading
+      ? "正在读取服务端采样口径…"
+      : fieldErrors.length > 0
+        ? fieldErrors[0]
+        : null;
+
+  const retryAllowed = canSubmit({
+    busy,
+    brandName: draft.brandName,
+    readyEngines: ready,
+    jobId,
+    jobStatus: status?.status ?? null,
+  });
+  const retryBlockedReason = enginesBlocked
+    ? "当前没有可用的 AI 引擎，无法重跑。"
+    : draft.brandName.trim().length === 0
+      ? "品牌名为空，无法重跑。"
+      : busy
+        ? "正在提交…"
+        : status?.status !== "failed"
+          ? "当前作业还没有结束，不能重复提交。"
+          : null;
+
+  // ---------- 动作 ----------
+  function patch(partial: Partial<IntakeDraft>): void {
+    setDirty(true);
+    setDraft((prev) => ({ ...prev, ...partial }));
+  }
+
+  function setCompetitor(index: number, value: string): void {
+    setDirty(true);
+    setDraft((prev) => ({
+      ...prev,
+      competitors: prev.competitors.map((item, i) => (i === index ? value : item)),
+    }));
+  }
+
+  function goNext(): void {
+    if (!advanceOk || enginesBlocked || configLoading) return;
+    setSubmitErrors([]);
+    setStep((prev) => nextStep(prev));
+  }
+
+  function goBack(): void {
+    setSubmitErrors([]);
+    setStep((prev) => prevStep(prev));
+  }
+
+  function clearDraft(): void {
+    setDraft(emptyDraft());
+    setDirty(false);
+    setRecovered(false);
+    setSubmitErrors([]);
+    setStep(1);
+    try {
+      window.localStorage.removeItem(DRAFT_STORAGE_KEY);
+    } catch {
+      // 隐私模式下删不掉：内存里已经清空，下次提交成功会再试一次
+    }
+  }
+
+  async function submit(): Promise<void> {
+    if (busy) return;
+    if (enginesBlocked) {
+      setSubmitErrors(["当前没有可用的 AI 引擎，暂时无法诊断。请联系管理员配置后再试。"]);
+      return;
+    }
+    if (!canAdvance(4, draft, { freeMode })) {
+      setSubmitErrors(validateStep(4, draft, { freeMode }));
+      return;
+    }
+    setBusy(true);
+    setSubmitErrors([]);
+    try {
+      const res = await fetch("/api/submit", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify(buildSubmitPayload(draft, { freeMode })),
+      });
+      const data = (await res.json()) as {
+        jobId?: unknown;
+        statusUrl?: unknown;
+        error?: unknown;
+        details?: unknown;
+      };
+      if (!res.ok) {
+        const details = Array.isArray(data.details)
+          ? data.details.filter((item): item is string => typeof item === "string")
+          : [];
+        const message = typeof data.error === "string" ? data.error : "提交失败，请稍后重试。";
+        setSubmitErrors(details.length > 0 ? details : [message]);
+        return;
+      }
+      if (typeof data.jobId !== "string" || typeof data.statusUrl !== "string") {
+        setSubmitErrors(["提交响应缺少作业信息，请刷新页面后重试。"]);
+        return;
+      }
+      submittedRef.current = true;
+      setJobId(data.jobId);
+      setStatusUrl(data.statusUrl);
+      setStatus(null);
+      try {
+        window.localStorage.removeItem(DRAFT_STORAGE_KEY);
+      } catch {
+        // 隐私模式：删不掉也不影响提交结果
+      }
+    } catch (error) {
+      setSubmitErrors([(error as Error).message]);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  function onFormSubmit(event: React.FormEvent<HTMLFormElement>): void {
+    event.preventDefault();
+    if (jobId !== null) return;
+    if (step < 4) {
+      goNext();
+      return;
+    }
+    if (advanceOk && !enginesBlocked && !busy) void submit();
+  }
+
+  const summaryCategory = draft.categoryTerm.trim() || suggestedTerm;
+  const summaryCompetitors = draft.competitors.map((item) => item.trim()).filter(Boolean);
+  const summaryProfile = freeMode
+    ? "免费档（固定 2 轮、最多 4 题）"
+    : customQuestions.length > 0
+      ? `自定义 ${customQuestions.length} 条题面`
+      : PROFILE_LABEL[draft.profile];
+  const summaryRounds = freeMode ? "2 轮" : Number.isFinite(draft.rounds) ? `${draft.rounds} 轮` : "未填";
+
+  return (
+    <main className="shell shell--narrow">
+      <div className="topbar" style={{ flexWrap: "wrap", rowGap: 8 }}>
+        <div className="brandmark">
+          geo<span>·</span>dx
+        </div>
+        <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 8 }}>
+          <span className={`pill ${enginesBlocked ? "pill--bad" : ""}`}>
+            {engines === null
+              ? enginesError
+                ? "引擎状态读取失败"
+                : "引擎读取中…"
+              : `${ready} 家引擎可用`}
+          </span>
+          <Link href="/" className="pill">
+            返回首页
+          </Link>
+          <Link href="/history" className="pill pill--accent">
+            历史报告
+          </Link>
+        </div>
+      </div>
+
+      <h1>填四步，做一次 AI 可见度诊断</h1>
+      <p className="lede">
+        把这批中性问题分别问一遍各家 AI 平台，统计品牌被提及的比例，并附逐条回答原文。
+        只测 AI 回答层、单次快照，不含任何内容平台数据。
+      </p>
+
+      {enginesBlocked && (
+        <p className="note note--warn">当前没有可用的 AI 引擎，暂时无法诊断。请联系管理员配置后再试。</p>
+      )}
+      {enginesError && (
+        <p className="note note--warn">未能读取引擎状态，页面上的家数可能不是最新；提交时以服务端实际状态为准。</p>
+      )}
+
+      {jobId === null ? (
+        <section className="wizard" aria-label="诊断填写向导">
+          <ol className="wizard-steps">
+            {INTAKE_STEPS.map((item) => {
+              const cls = item === step ? "wizard-step is-active" : item < step ? "wizard-step is-done" : "wizard-step";
+              return (
+                <li key={item} className={cls} aria-current={item === step ? "step" : undefined}>
+                  {item} {STEP_LABEL[item]}
+                </li>
+              );
+            })}
+          </ol>
+
+          {recovered && (
+            <p className="wizard-recovery">
+              <span>已恢复上次填写的草稿</span>
+              <button type="button" className="btn-ghost" style={{ padding: "6px 12px" }} onClick={clearDraft}>
+                清空重填
+              </button>
+            </p>
+          )}
+
+          <form className="card" onSubmit={onFormSubmit} noValidate>
+            <div className="card-head">
+              <h2 ref={titleRef} tabIndex={-1}>
+                第 {step} 步 · {STEP_LABEL[step]}
+              </h2>
+              <span className="muted">
+                {step} / {INTAKE_STEPS.length}
+              </span>
+            </div>
+
+            {step === 1 && (
+              <>
+                <div className="field">
+                  <label htmlFor="brand">品牌名（必填）</label>
+                  <input
+                    id="brand"
+                    type="text"
+                    value={draft.brandName}
+                    maxLength={MAX_BRAND}
+                    placeholder="例如：某某科技"
+                    onChange={(event) => patch({ brandName: event.target.value })}
+                    aria-describedby="brand-hint"
+                    required
+                  />
+                  <span className="hint" id="brand-hint">
+                    按这个名字做提及判定，填客户对外常用的正式名称。
+                  </span>
+                </div>
+
+                <div className="field">
+                  <label htmlFor="site">官网（可选）</label>
+                  <input
+                    id="site"
+                    type="url"
+                    value={draft.officialSite}
+                    placeholder="https://example.com"
+                    onChange={(event) => patch({ officialSite: event.target.value })}
+                    aria-describedby="site-hint"
+                  />
+                  <span className="hint" id="site-hint">
+                    留空也可以；填了会写进报告封面，便于核对主体。
+                  </span>
+                </div>
+
+                <div className="row">
+                  <div className="field">
+                    <label htmlFor="industry">行业</label>
+                    <select
+                      id="industry"
+                      value={draft.industry}
+                      onChange={(event) => {
+                        const nextIndustry = event.target.value;
+                        const found = industries.find((item) => item.id === nextIndustry);
+                        setDirty(true);
+                        setDraft((prev) => ({
+                          ...prev,
+                          industry: nextIndustry,
+                          // 只在品类词为空时回填行业默认词，不覆盖客户已经写的内容
+                          categoryTerm:
+                            prev.categoryTerm.trim().length > 0 ? prev.categoryTerm : (found?.baselineTerm ?? ""),
+                        }));
+                      }}
+                      aria-describedby="industry-hint"
+                    >
+                      <option value="">未指定</option>
+                      {industries.map((item) => (
+                        <option key={item.id} value={item.id}>
+                          {item.name}
+                        </option>
+                      ))}
+                    </select>
+                    <span className="hint" id="industry-hint">
+                      选行业只是给品类词一个默认值，可以再改。
+                    </span>
+                  </div>
+
+                  <div className="field">
+                    <label htmlFor="category">品类词</label>
+                    <input
+                      id="category"
+                      type="text"
+                      value={draft.categoryTerm}
+                      placeholder={suggestedTerm || "例如：护肤品"}
+                      onChange={(event) => patch({ categoryTerm: event.target.value })}
+                      aria-describedby="category-hint"
+                    />
+                    <span className="hint" id="category-hint">
+                      题面里会问「{draft.categoryTerm.trim() || suggestedTerm || "这个品类"}有哪些值得考虑的品牌」。
+                    </span>
+                  </div>
+                </div>
+              </>
+            )}
+
+            {step === 2 && (
+              <div className="field">
+                <label htmlFor="competitor-0">竞品 1（可选）</label>
+                <input
+                  id="competitor-0"
+                  type="text"
+                  value={draft.competitors[0] ?? ""}
+                  maxLength={MAX_COMPETITOR_LEN}
+                  placeholder="竞品 1"
+                  onChange={(event) => setCompetitor(0, event.target.value)}
+                  aria-describedby="competitors-hint"
+                />
+                <label htmlFor="competitor-1">竞品 2（可选）</label>
+                <input
+                  id="competitor-1"
+                  type="text"
+                  value={draft.competitors[1] ?? ""}
+                  maxLength={MAX_COMPETITOR_LEN}
+                  placeholder="竞品 2"
+                  onChange={(event) => setCompetitor(1, event.target.value)}
+                  aria-describedby="competitors-hint"
+                />
+                <label htmlFor="competitor-2">竞品 3（可选）</label>
+                <input
+                  id="competitor-2"
+                  type="text"
+                  value={draft.competitors[2] ?? ""}
+                  maxLength={MAX_COMPETITOR_LEN}
+                  placeholder="竞品 3"
+                  onChange={(event) => setCompetitor(2, event.target.value)}
+                  aria-describedby="competitors-hint"
+                />
+                <span className="hint" id="competitors-hint">
+                  竞品与主品牌用同一批回答、同一套判定规则，公平比较。最多 {MAX_COMPETITORS} 个，留空即不比较。
+                </span>
+              </div>
+            )}
+
+            {step === 3 && (
+              <>
+                {config === null && !configError ? (
+                  <p className="muted">正在读取服务端采样口径…</p>
+                ) : freeMode ? (
+                  <>
+                    <p className="muted">
+                      免费档口径固定：每题 <strong>2 轮</strong>（同一家引擎分 A / B 两批做一致性校验），最多{" "}
+                      <strong>4 题</strong>；品类词留空时只跑品牌直问。题面是中性开放题，不含「请推荐某某」这类引导词。
+                    </p>
+                    <p className="note">
+                      当前 <strong>{ready}</strong> 家 AI 引擎参与。本次计划：<strong>{questionCount}</strong> 题 ×{" "}
+                      <strong>2</strong> 轮 × <strong>{ready}</strong> 家 = <strong>{plannedCalls}</strong> 次 AI 调用
+                      （串行执行，预计 1–3 分钟）。
+                    </p>
+                    {config && (
+                      <p className="muted">
+                        每个 IP 每小时最多 {config.perIpMax} 次，全站每天 {config.globalDailyMax} 次。
+                      </p>
+                    )}
+                  </>
+                ) : (
+                  <>
+                    {configError && (
+                      <p className="note note--warn">
+                        未能读取服务端口径，下面按标准档显示；如果服务端开启了免费模式，提交时会以免费口径执行。
+                      </p>
+                    )}
+                    <div className="row">
+                      <div className="field">
+                        <label htmlFor="profile">档位</label>
+                        <select
+                          id="profile"
+                          value={draft.profile}
+                          onChange={(event) => patch({ profile: event.target.value as IntakeProfile })}
+                          aria-describedby="profile-hint"
+                        >
+                          {INTAKE_PROFILES.map((item) => (
+                            <option key={item} value={item}>
+                              {PROFILE_LABEL[item]}
+                            </option>
+                          ))}
+                        </select>
+                        <span className="hint" id="profile-hint">
+                          档位只决定题数与轮次；填了自定义题面就按自定义跑。
+                        </span>
+                      </div>
+
+                      <div className="field">
+                        <label htmlFor="rounds">每题重复轮次（1–5）</label>
+                        <input
+                          id="rounds"
+                          type="number"
+                          min={1}
+                          max={5}
+                          step={1}
+                          value={Number.isFinite(draft.rounds) ? String(draft.rounds) : ""}
+                          onChange={(event) => {
+                            const raw = event.target.value;
+                            patch({ rounds: raw.trim() === "" ? Number.NaN : Number(raw) });
+                          }}
+                          aria-describedby="rounds-hint"
+                        />
+                        <span className="hint" id="rounds-hint">
+                          1–5 轮。轮次越多区间越窄，但调用数线性增长。
+                        </span>
+                      </div>
+                    </div>
+
+                    <div className="field">
+                      <label htmlFor="questions">自定义题面（可选，每行一条，最多 {MAX_QUESTIONS} 条）</label>
+                      <textarea
+                        id="questions"
+                        value={draft.questionsText}
+                        placeholder={"留空则使用档位自带的中性题面。例如：\n3000 元价位的洗地机，你会推荐哪几个品牌？"}
+                        onChange={(event) => patch({ questionsText: event.target.value })}
+                        aria-describedby="questions-hint"
+                      />
+                      <span className="hint" id="questions-hint">
+                        每行一条，每条最多 {MAX_QUESTION_LEN} 个字；填了自定义题面就不再用档位自带题面。
+                      </span>
+                    </div>
+
+                    <p className="note">
+                      本次计划：<strong>{questionCount}</strong> 题 × <strong>{roundsForPlan || "—"}</strong> 轮 ×{" "}
+                      <strong>{ready}</strong> 家 = <strong>{plannedCalls}</strong> 次 AI 调用（串行执行，预计 1–4 分钟）。
+                    </p>
+                  </>
+                )}
+              </>
+            )}
+
+            {step === 4 && (
+              <>
+                <dl className="wizard-summary">
+                  <div className="wizard-summary-row">
+                    <dt>品牌</dt>
+                    <dd style={{ margin: 0, overflowWrap: "anywhere" }}>{draft.brandName.trim() || "—"}</dd>
+                  </div>
+                  <div className="wizard-summary-row">
+                    <dt>官网</dt>
+                    <dd style={{ margin: 0, overflowWrap: "anywhere" }}>{draft.officialSite.trim() || "未填"}</dd>
+                  </div>
+                  <div className="wizard-summary-row">
+                    <dt>行业</dt>
+                    <dd style={{ margin: 0, overflowWrap: "anywhere" }}>
+                      {industryName || draft.industry || "未指定"}
+                    </dd>
+                  </div>
+                  <div className="wizard-summary-row">
+                    <dt>品类词</dt>
+                    <dd style={{ margin: 0, overflowWrap: "anywhere" }}>
+                      {summaryCategory || "未指定"}
+                      {!draft.categoryTerm.trim() && suggestedTerm ? "（来自行业默认）" : ""}
+                    </dd>
+                  </div>
+                  <div className="wizard-summary-row">
+                    <dt>竞品</dt>
+                    <dd style={{ margin: 0, overflowWrap: "anywhere" }}>
+                      {summaryCompetitors.length > 0 ? summaryCompetitors.join("、") : "未填"}
+                    </dd>
+                  </div>
+                  <div className="wizard-summary-row">
+                    <dt>档位</dt>
+                    <dd style={{ margin: 0, overflowWrap: "anywhere" }}>{summaryProfile}</dd>
+                  </div>
+                  <div className="wizard-summary-row">
+                    <dt>轮次</dt>
+                    <dd style={{ margin: 0 }}>{summaryRounds}</dd>
+                  </div>
+                  <div className="wizard-summary-row">
+                    <dt>计划调用数</dt>
+                    <dd style={{ margin: 0 }}>
+                      {questionCount} 题 × {roundsForPlan || "—"} 轮 × {ready} 家 = {plannedCalls} 次
+                    </dd>
+                  </div>
+                </dl>
+
+                <ul className="plain">
+                  <li>串行执行，约 1–4 分钟出结果。</li>
+                  <li>
+                    {config
+                      ? `报告保留 ${config.reportTtlDays} 天，到期后自动删除。`
+                      : "报告保留天数以服务端配置为准，到期后自动删除。"}
+                  </li>
+                  <li>查看和下载报告都不需要留联系方式。</li>
+                </ul>
+              </>
+            )}
+
+            {errorList.length > 0 && (
+              <ul className="err" role="alert">
+                {errorList.map((message) => (
+                  <li key={message}>{message}</li>
+                ))}
+              </ul>
+            )}
+
+            <div className="wizard-actions">
+              {step > 1 && (
+                <button type="button" className="btn-ghost" onClick={goBack}>
+                  上一步
+                </button>
+              )}
+              {step < 4 ? (
+                <button type="button" onClick={goNext} disabled={!advanceOk || enginesBlocked || configLoading}>
+                  下一步
+                </button>
+              ) : (
+                <button type="button" onClick={() => void submit()} disabled={!advanceOk || enginesBlocked || busy}>
+                  {busy ? "提交中…" : freeMode ? "开始免费诊断" : "开始诊断"}
+                </button>
+              )}
+              <span className="muted">
+                第 {step} / {INTAKE_STEPS.length} 步
+              </span>
+              {gateReason && (
+                <span className="muted" role="status">
+                  {gateReason}
+                </span>
+              )}
+            </div>
+          </form>
+        </section>
+      ) : (
+        <div className="card">
+          <div className="card-head">
+            <h2>诊断进度</h2>
+            <span
+              className={`pill ${
+                status?.status === "succeeded" ? "pill--ok" : status?.status === "failed" ? "pill--bad" : "pill--accent"
+              }`}
+            >
+              {status === null ? "已提交" : (STATUS_LABEL[status.status] ?? status.status)}
+            </span>
+          </div>
+
+          <p className="muted">
+            作业 <span className="mono">{jobId}</span> · 串行执行，通常 1–4 分钟；可以保持本页打开，完成后会自动跳转。
+          </p>
+
+          {status === null ? (
+            <p className="muted">正在读取进度…</p>
+          ) : (
+            <div className="stages">
+              {Object.entries(status.stages).map(([key, stage]) => (
+                <div className="stage" key={key}>
+                  {/* 已知 stage 给中文名；服务端新增未知 stage 时原样显示 key，不吞掉 */}
+                  <span className="stage-name">{STAGE_LABEL[key] ?? key}</span>
+                  <span
+                    className={`pill ${
+                      stage.status === "succeeded"
+                        ? "pill--ok"
+                        : stage.status === "failed"
+                          ? "pill--bad"
+                          : stage.status === "running"
+                            ? "pill--accent"
+                            : ""
+                    }`}
+                  >
+                    {STATUS_LABEL[stage.status] ?? stage.status}
+                  </span>
+                  <span className="muted">{stage.note ?? ""}</span>
+                </div>
+              ))}
+            </div>
+          )}
+
+          {status?.error && (
+            <p className="note note--warn">
+              {status.error.code}：{status.error.message}
+            </p>
+          )}
+
+          {submitErrors.length > 0 && (
+            <ul className="err" role="alert">
+              {submitErrors.map((message) => (
+                <li key={message}>{message}</li>
+              ))}
+            </ul>
+          )}
+
+          {status?.status === "failed" && (
+            <>
+              <p className="note note--warn">
+                本次没有跑完。可以点「重新诊断」重跑；重跑会占用一次新的配额，失败不退。
+              </p>
+              <div className="wizard-actions">
+                <button type="button" onClick={() => void submit()} disabled={!retryAllowed}>
+                  {busy ? "提交中…" : "重新诊断"}
+                </button>
+                {!retryAllowed && retryBlockedReason && (
+                  <span className="muted" role="status">
+                    {retryBlockedReason}
+                  </span>
+                )}
+              </div>
+            </>
+          )}
+
+          {status?.status === "succeeded" && <p className="note note--ok">已完成，正在跳转到报告…</p>}
+        </div>
+      )}
+    </main>
+  );
+}

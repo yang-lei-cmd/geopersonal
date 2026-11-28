@@ -1,0 +1,98 @@
+"use client";
+
+// ============================================================
+// 留资表单（报告之后的自愿动作）
+//
+// 设计原则（来自 free-audit 的教训）：**先给价值，再要联系方式**。
+// 表单放在报告最底部，不遮挡下载，不填也能拿走全部结论。
+// 提交成功后就地变成「已提交」，不跳转、不再骚扰。
+// ============================================================
+import { useState } from "react";
+
+export interface LeadCopy {
+  perIpMax: number;
+}
+
+export function LeadForm({ jobId, privacyVersion }: { jobId: string; privacyVersion: string }) {
+  const [name, setName] = useState("");
+  const [email, setEmail] = useState("");
+  const [question, setQuestion] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [errors, setErrors] = useState<string[]>([]);
+  const [done, setDone] = useState(false);
+
+  async function submit(): Promise<void> {
+    setBusy(true);
+    setErrors([]);
+    try {
+      const res = await fetch("/api/lead", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ jobId, name, email, question }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        setErrors(Array.isArray(data.details) ? data.details : [data.error ?? "提交失败"]);
+        return;
+      }
+      setDone(true);
+    } catch (error) {
+      setErrors([(error as Error).message]);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  if (done) {
+    return (
+      <p className="note note--ok" role="status">
+        已收到，我们会按你留下的邮箱联系。联系人信息不会进入模型，也不会出现在公开报告里。
+      </p>
+    );
+  }
+
+  return (
+    <div>
+      <p className="muted" style={{ margin: "0 0 12px", fontSize: 13 }}>
+        想进一步拆解修复顺序，可以自愿留下联系方式。只收工作邮箱，默认 {privacyVersion} 版本隐私说明，90 天后自动删除。
+      </p>
+      <div className="row">
+        <div className="field">
+          <label htmlFor="lead-name">姓名</label>
+          <input id="lead-name" type="text" value={name} onChange={(event) => setName(event.target.value)} maxLength={80} />
+        </div>
+        <div className="field">
+          <label htmlFor="lead-email">工作邮箱</label>
+          <input
+            id="lead-email"
+            type="email"
+            value={email}
+            onChange={(event) => setEmail(event.target.value)}
+            placeholder="name@company.com"
+            maxLength={254}
+          />
+        </div>
+      </div>
+      <div className="field">
+        <label htmlFor="lead-question">最想解决的问题（选填）</label>
+        <textarea
+          id="lead-question"
+          value={question}
+          onChange={(event) => setQuestion(event.target.value)}
+          maxLength={1000}
+          placeholder="例如：先修哪一项？如何安排复测？"
+        />
+      </div>
+      {errors.length > 0 && (
+        <ul className="err">
+          {errors.map((message, index) => (
+            <li key={index}>{message}</li>
+          ))}
+        </ul>
+      )}
+      <button onClick={submit} disabled={busy || !name.trim() || !email.trim()}>
+        {busy ? "提交中…" : "提交联系方式"}
+      </button>
+    </div>
+  );
+}
