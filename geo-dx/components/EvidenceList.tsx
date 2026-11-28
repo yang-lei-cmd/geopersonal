@@ -27,6 +27,20 @@ interface Props {
   items: EvidenceItem[];
 }
 
+/**
+ * 判断一条回答是不是「泛泛的品牌/媒体清单」：多行、列表符号或编号开头、条数 ≥4。
+ * 这类答案对采购决策没有价值（列的是同类名字，不指向真实采购场景），需要提示客户换问法。
+ */
+function looksLikeGenericList(answer: string): boolean {
+  if (!answer) return false;
+  const lines = answer
+    .split(/\r?\n/)
+    .map((line) => line.trim())
+    .filter(Boolean);
+  const bullets = lines.filter((line) => /^([-*•]|\d+[.、)]|[（(]\d+[）)])/.test(line));
+  return bullets.length >= 4;
+}
+
 export function EvidenceList({ runId, token, items }: Props): React.ReactElement {
   // 预置：如果传进来的 answer 本身有内容（本地开发、或将来又改回整包下发），
   // 就直接用它，不要再去拉一次——否则本地没有云端兜底时会显示「原文取不到」，
@@ -107,7 +121,17 @@ export function EvidenceList({ runId, token, items }: Props): React.ReactElement
                   : "AI 这次没答到你：这就是可以抢的位置——客户问的正是这个场景，而答案里没有你的名字。"}
               </p>
               {answers[index] !== undefined ? (
-                <div className="mono" style={{ whiteSpace: "pre-wrap" }}>{answers[index]}</div>
+                <>
+                  <div className="mono" style={{ whiteSpace: "pre-wrap" }}>{answers[index]}</div>
+                  {/* 泛泛的品牌清单对采购决策没有价值：把「品类词太宽」这件事讲清楚并给出下一步，
+                      否则客户只会看到一堆同类名字，不知道跟自己有什么关系。 */}
+                  {!item.brandMentioned && looksLikeGenericList(answers[index]) ? (
+                    <p className="note note--warn" style={{ margin: "8px 0 0" }}>
+                      这条答案是一份泛泛的品牌清单，说明问题问得太宽。把它换成客户真实会搜的一句需求
+                      （例如「成都品牌策划公司」「工业除湿机厂家」）再测一次，才能看出你在真实采购场景里有没有被推荐。
+                    </p>
+                  ) : null}
+                </>
               ) : errors[index] !== undefined ? (
                 <span className="muted">{errors[index]}</span>
               ) : loading[index] ? (

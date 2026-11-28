@@ -616,7 +616,9 @@ ul.plain li {
    ============================================================ */
 @page {
   size: A4;
-  margin: 14mm;
+  /* 边距交给 .print-sheet 自己撑：Chrome 只在页边距里打印「网址/日期」页眉页脚，
+     这里把边距设 0，PDF 底部就不会出现带 token 的报告链接（客户明确要求不要出现）。 */
+  margin: 0;
 }
 
 @media print {
@@ -749,6 +751,8 @@ ul.plain li {
     color: #000;
     font-size: 10.5pt;
     line-height: 1.6;
+    /* @page 的边距设为 0（压掉浏览器页眉页脚里的网址），这里自己补回版心距 */
+    padding: 14mm;
   }
 
   .print-sheet h1 {

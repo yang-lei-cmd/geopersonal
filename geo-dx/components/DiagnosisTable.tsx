@@ -2,11 +2,9 @@
 
 import {
   VERDICT_LABEL,
-  diagnosisCsv,
   type DiagnosisTable,
   type DiagnosisVerdict,
 } from "@/lib/diagnosis-table";
-import { artifactFileName } from "@/lib/file-name";
 
 const VERDICT_CLASS: Record<DiagnosisVerdict, string> = {
   strong: "pill pill--ok",
@@ -16,25 +14,11 @@ const VERDICT_CLASS: Record<DiagnosisVerdict, string> = {
 };
 
 /**
- * 诊断表卡片：六行结论 + 整表判定 + CSV 导出。
+ * 诊断表卡片：六行结论 + 整表判定。
  * 这里只做渲染，不做判定——阈值、分母、不可判口径全部来自 lib/diagnosis-table.ts。
+ * 不再提供 CSV 导出（客户明确表示不需要；要留档用右上角「下载 PDF」）。
  */
 export default function DiagnosisTableCard({ table }: { table: DiagnosisTable }): React.ReactElement {
-  const download = (): void => {
-    // diagnosisCsv() 自带 UTF-8 BOM：这里不能再加、也不能 trim，否则 Excel 打开中文乱码。
-    const blob = new Blob([diagnosisCsv(table)], { type: "text/csv;charset=utf-8" });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement("a");
-    a.href = url;
-    // 品牌名是用户输入：带 / : * ? " < > | 或换行时 Windows 会拒绝落盘、浏览器会吞成默认名，
-    // 所以文件名必须走共用清洗，别在这里自己拼。
-    a.download = artifactFileName("诊断表", table.brandName, table.runId, "csv");
-    document.body.appendChild(a);
-    a.click();
-    document.body.removeChild(a);
-    URL.revokeObjectURL(url);
-  };
-
   return (
     <section className="card diagnosis" aria-labelledby="diagnosis-title">
       <div className="card-head">
@@ -86,12 +70,6 @@ export default function DiagnosisTableCard({ table }: { table: DiagnosisTable })
           </ul>
         </>
       ) : null}
-
-      <div className="diagnosis-actions">
-        <button type="button" className="pill pill--accent" style={{ cursor: "pointer" }} onClick={download}>
-          下载诊断表 CSV
-        </button>
-      </div>
 
       {/* 口径是这张表所有数字的自证前提：必须留在 .diagnosis-actions 外面，打印时不能被一起隐藏。 */}
       <p className="diagnosis-foot muted">口径：分母一律是有效回答数；n = 0 记「不可判」，不记 0%。</p>

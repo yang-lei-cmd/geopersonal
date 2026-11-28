@@ -1004,7 +1004,8 @@ export default function StartPage(): React.ReactElement {
                       aria-describedby="category-hint"
                     />
                     <span className="hint" id="category-hint">
-                      题面里会问「{draft.categoryTerm.trim() || suggestedTerm || "这个品类"}有哪些值得考虑的品牌」。
+                      填「客户会拿去搜的一句需求」，例如：成都品牌策划公司、工业除湿机厂家、企业AI搜索优化服务。
+                      只填一个大类（如「媒体品牌」）会得到一份泛泛的品牌清单，对你判断自己有没有被推荐没什么用。
                     </span>
                   </div>
                 </div>
@@ -1200,7 +1201,17 @@ export default function StartPage(): React.ReactElement {
             )}
 
             {step === 4 && freeMode && !emailVerified && (
-              <div style={{ marginBottom: 12 }}>{renderEmailVerify()}</div>
+              <div className="note note--warn" style={{ marginBottom: 12 }}>
+                邮箱还没验证。
+                <button
+                  type="button"
+                  className="btn-ghost"
+                  style={{ marginLeft: 8 }}
+                  onClick={() => setStep(3)}
+                >
+                  去第 3 步验证邮箱
+                </button>
+              </div>
             )}
 
             <div className="wizard-actions">
