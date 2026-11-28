@@ -116,6 +116,8 @@ export async function runJob(jobId: string): Promise<void> {
     const collected = await collect(spec, ready, {
       brandName: job.request.brandName,
       aliases: job.request.aliases ?? [],
+      competitors: job.request.competitors ?? [],
+      facts: job.request.facts ?? [],
       signal: controller.signal,
     });
 
@@ -132,6 +134,7 @@ export async function runJob(jobId: string): Promise<void> {
       spec: { engines: spec.engines, plannedCalls: spec.plannedCalls },
       brandName: job.request.brandName,
       competitors: job.request.competitors,
+      facts: job.request.facts,
     });
     markStage(jobId, "stats", {
       status: "succeeded",
@@ -176,6 +179,8 @@ export async function runJob(jobId: string): Promise<void> {
       mentionRate: stats.mentionRate,
       candidate: stats.candidate,
       questionSet: buildQuestionSetFingerprint(spec),
+      firstMention: stats.firstMention,
+      factCoverage: stats.factCoverage,
       byEngine: stats.byEngine,
       citationDomains: stats.citationDomains,
       citationDomainMeta: stats.citationDomainMeta,

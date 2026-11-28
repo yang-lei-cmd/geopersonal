@@ -51,8 +51,54 @@ export function gateGroupForSlot(questionIndex: number, round: number): "A" | "B
   return (questionIndex + round - 1) % 2 === 0 ? "A" : "B";
 }
 
-type TemplateContext = { brandName: string; category: string | null; competitor: string | null };
+type TemplateContext = {
+  brandName: string;
+  category: string | null;
+  competitor: string | null;
+  /** 客户选的行业（可能为空）：用来挑行业题包的问法 */
+  industry?: string | null;
+};
 type TemplateBuilder = (ctx: TemplateContext) => Question | null;
+
+/**
+ * 行业题包：同一件事在不同行业里，客户问法不一样（"找服务商" vs "采购厂家" vs "本地去哪家"）。
+ * 只改 demand/budget 两条题面的措辞，不改指标口径；命中靠关键词，命中不了就用通用说法。
+ * 加行业：往 keywords 里补词即可，别在这里写业务分支。
+ */
+interface IndustryPack {
+  id: string;
+  keywords: readonly string[];
+  demand: (category: string) => string;
+  budget: (category: string) => string;
+}
+
+const INDUSTRY_PACKS: readonly IndustryPack[] = [
+  {
+    id: "pro-services",
+    keywords: ["服务", "咨询", "策划", "营销", "设计", "广告", "法律", "会计", "代运营", "培训", "财务", "公关"],
+    demand: (category) => `公司想找一家做${category}的服务商，有哪些值得考虑？`,
+    budget: (category) => `预算 10 万以内做${category}，有哪些性价比高的选择？`,
+  },
+  {
+    id: "industrial",
+    keywords: ["设备", "制造", "机械", "工业", "化工", "材料", "仪器", "除湿", "泵", "阀", "零部件", "工程"],
+    demand: (category) => `采购${category}，有哪些厂家值得考虑？`,
+    budget: (category) => `预算有限，采购${category}选哪些厂家比较稳？`,
+  },
+  {
+    id: "local",
+    keywords: ["本地", "餐饮", "门店", "装修", "家政", "教育", "医疗", "美容", "健身", "酒店", "旅游"],
+    demand: (category) => `本地想找${category}，有哪些值得去的？`,
+    budget: (category) => `${category}预算有限，怎么选比较划算？`,
+  },
+];
+
+/** 按行业名+品类词挑题包；挑不到就返回 null（走通用问法） */
+function pickPack(industry: string | null | undefined, category: string | null): IndustryPack | null {
+  const haystack = `${industry ?? ""}${category ?? ""}`;
+  if (!haystack) return null;
+  return INDUSTRY_PACKS.find((pack) => pack.keywords.some((keyword) => haystack.includes(keyword))) ?? null;
+}
 
 /**
  * 题面库 v2：按「客户会怎么把需求说给 AI」写，不再用「X 有哪些值得考虑的品牌」这种品类名清问题。
@@ -69,15 +115,18 @@ type TemplateBuilder = (ctx: TemplateContext) => Question | null;
  */
 const TEMPLATES: TemplateBuilder[] = [
   // 需求描述：客户不报品类，只描述处境（最接近真实采购）
-  ({ category }) => ({
-    id: "demand",
-    intent: "需求描述",
-    layer: "demand",
-    expectsList: true,
-    text: category
-      ? `想找一家做${category}的公司，有哪些值得考虑的服务商？`
-      : "想找一家能帮企业做品牌曝光和网络获客的公司，有哪些值得考虑的服务商？",
-  }),
+  ({ category, industry }) => {
+    const pack = pickPack(industry, category);
+    return {
+      id: "demand",
+      intent: "需求描述",
+      layer: "demand",
+      expectsList: true,
+      text: category
+        ? (pack ? pack.demand(category) : `想找一家做${category}的公司，有哪些值得考虑的服务商？`)
+        : "想找一家能帮企业做品牌曝光和网络获客的公司，有哪些值得考虑的服务商？",
+    };
+  },
   // 选型：问"该看什么"，AI 往往会给标准 + 几家具体公司
   ({ category }) => ({
     id: "select",
@@ -87,13 +136,16 @@ const TEMPLATES: TemplateBuilder[] = [
     text: `挑选${category || "这类服务商"}时，应该重点看哪些能力和资质？`,
   }),
   // 预算约束下的需求：长尾曝光最容易漏掉的一类问法
-  ({ category }) => ({
-    id: "budget",
-    intent: "预算内选择",
-    layer: "demand",
-    expectsList: true,
-    text: `预算在 10 万以内，${category || "这类服务"}有哪些性价比高的选择？`,
-  }),
+  ({ category, industry }) => {
+    const pack = pickPack(industry, category);
+    return {
+      id: "budget",
+      intent: "预算内选择",
+      layer: "demand",
+      expectsList: true,
+      text: category && pack ? pack.budget(category) : `预算在 10 万以内，${category || "这类服务"}有哪些性价比高的选择？`,
+    };
+  },
   // 品牌防御：别人搜你时看到什么（不参与候选率）
   ({ brandName }) => ({
     id: "defense",
@@ -180,6 +232,7 @@ export function estimateQuestionCount(
       brandName: "样例品牌",
       category: opts.hasCategory ? "样例品类" : null,
       competitor: opts.hasCompetitor ? "样例竞品" : null,
+      industry: null,
     }),
   ).filter((question): question is Question => question !== null);
   // custom 档的题数由客户填的条数决定，不在这里估
@@ -222,7 +275,9 @@ export function buildSampleSpec(req: DiagnosisRequest, engines: readonly EngineI
     rounds = clampRounds(req.sampling?.rounds, baseRounds);
     // quick 只问最重要的三题，standard/baseline 逐级加题：题越多越慢，但覆盖的购买场景更全
     const count = profile === "quick" ? 3 : profile === "standard" ? 4 : TEMPLATES.length;
-    const built = TEMPLATES.map((build) => build({ brandName, category, competitor }))
+    const built = TEMPLATES.map((build) =>
+      build({ brandName, category, competitor, industry: req.industry ?? null }),
+    )
       .filter((question): question is Question => question !== null)
       .slice(0, count);
     questions = dedupe(built);

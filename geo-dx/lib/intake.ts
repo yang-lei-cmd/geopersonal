@@ -17,6 +17,10 @@ export const MAX_COMPETITORS = 3;
 export const MAX_COMPETITOR_LEN = 30;
 export const MAX_QUESTIONS = 12;
 export const MAX_QUESTION_LEN = 120;
+export const MAX_ALIASES = 5;
+export const MAX_ALIAS_LEN = 30;
+export const MAX_FACTS = 6;
+export const MAX_FACT_LEN = 40;
 
 export const INTAKE_PROFILES = ["quick", "standard", "baseline"] as const;
 export type IntakeProfile = (typeof INTAKE_PROFILES)[number];
@@ -34,6 +38,10 @@ export const STEP_LABEL: Record<IntakeStep, string> = {
 
 export interface IntakeDraft {
   brandName: string;
+  /** 品牌别名（逗号分隔）：AI 回答常用简称/英文名，判定时一起匹配 */
+  aliasesText: string;
+  /** 关键事实（逗号分隔）：价格带/资质/服务范围，用于品牌防御核对 */
+  factsText: string;
   officialSite: string;
   industry: string;
   categoryTerm: string;
@@ -53,6 +61,8 @@ export interface IntakeOptions {
 export function emptyDraft(): IntakeDraft {
   return {
     brandName: "",
+    aliasesText: "",
+    factsText: "",
     officialSite: "",
     industry: "",
     categoryTerm: "",
@@ -93,6 +103,14 @@ function sameBrand(brandName: string, competitor: string): boolean {
   return coreBrandName(brandCompact) === otherCompact || coreBrandName(otherCompact) === brandCompact;
 }
 
+/** 逗号/顿号/换行分隔的短句 → 数组（别名与关键事实共用） */
+export function splitCsv(value: string): string[] {
+  return value
+    .split(/[,，、\n]/)
+    .map((item) => item.trim())
+    .filter((item) => item.length > 0);
+}
+
 /** 只做归一化，不判对错：trim、轮次取整夹紧、档位回落 */
 export function normalizeDraft(draft: IntakeDraft): IntakeDraft {
   const profile = (INTAKE_PROFILES as readonly string[]).includes(draft.profile) ? draft.profile : "standard";
@@ -101,6 +119,8 @@ export function normalizeDraft(draft: IntakeDraft): IntakeDraft {
   while (slots.length < MAX_COMPETITORS) slots.push("");
   return {
     brandName: draft.brandName.trim(),
+    aliasesText: draft.aliasesText.trim(),
+    factsText: draft.factsText.trim(),
     officialSite: draft.officialSite.trim(),
     industry: draft.industry.trim(),
     categoryTerm: draft.categoryTerm.trim(),
@@ -127,6 +147,16 @@ export function validateStep(step: IntakeStep, draft: IntakeDraft, options: Inta
     else if (value.brandName.length > MAX_BRAND) errors.push(`品牌名最多 ${MAX_BRAND} 个字`);
     if (value.officialSite && !/^https?:\/\/[^\s]+$/i.test(value.officialSite)) {
       errors.push("官网地址需以 http:// 或 https:// 开头");
+    }
+    const aliases = splitCsv(value.aliasesText);
+    if (aliases.length > MAX_ALIASES) errors.push(`品牌别名最多 ${MAX_ALIASES} 个`);
+    for (const alias of aliases) {
+      if (alias.length > MAX_ALIAS_LEN) errors.push(`别名最多 ${MAX_ALIAS_LEN} 个字：${alias}`);
+    }
+    const facts = splitCsv(value.factsText);
+    if (facts.length > MAX_FACTS) errors.push(`关键事实最多 ${MAX_FACTS} 条`);
+    for (const fact of facts) {
+      if (fact.length > MAX_FACT_LEN) errors.push(`单条事实最多 ${MAX_FACT_LEN} 个字：${fact}`);
     }
   }
 
@@ -183,6 +213,8 @@ export function prevStep(step: IntakeStep): IntakeStep {
  */
 export function buildSubmitPayload(draft: IntakeDraft, options: IntakeOptions = {}): {
   brandName: string;
+  aliases: string[];
+  facts: string[];
   officialSite: string;
   industry: string;
   categoryTerm: string;
@@ -191,9 +223,13 @@ export function buildSubmitPayload(draft: IntakeDraft, options: IntakeOptions = 
 } {
   const value = normalizeDraft(draft);
   const competitors = value.competitors.filter((item) => item.length > 0);
+  const aliases = splitCsv(value.aliasesText);
+  const facts = splitCsv(value.factsText);
   if (options.freeMode) {
     return {
       brandName: value.brandName,
+      aliases,
+      facts,
       officialSite: value.officialSite,
       industry: value.industry,
       categoryTerm: value.categoryTerm,
@@ -204,6 +240,8 @@ export function buildSubmitPayload(draft: IntakeDraft, options: IntakeOptions = 
   const questions = questionsOf(value);
   return {
     brandName: value.brandName,
+    aliases,
+    facts,
     officialSite: value.officialSite,
     industry: value.industry,
     categoryTerm: value.categoryTerm,
@@ -244,6 +282,8 @@ export function parseDraft(raw: string | null | undefined): IntakeDraft | null {
     : [];
   return normalizeDraft({
     brandName: source.brandName,
+    aliasesText: typeof source.aliasesText === "string" ? source.aliasesText : "",
+    factsText: typeof source.factsText === "string" ? source.factsText : "",
     officialSite: typeof source.officialSite === "string" ? source.officialSite : "",
     industry: typeof source.industry === "string" ? source.industry : "",
     categoryTerm: typeof source.categoryTerm === "string" ? source.categoryTerm : "",

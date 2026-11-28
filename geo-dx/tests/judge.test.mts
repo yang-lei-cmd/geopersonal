@@ -1,6 +1,14 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { coreBrandName, isListAnswer, judgeBrandText, listContainsBrand, normalizeText } from "../lib/judge.ts";
+import {
+  coreBrandName,
+  factMentioned,
+  firstMentionRank,
+  isListAnswer,
+  judgeBrandText,
+  listContainsBrand,
+  normalizeText,
+} from "../lib/judge.ts";
 
 test("全角与大小写归一化后仍能命中", () => {
   const judged = judgeBrandText("我推荐ＡＢＣ科技，续航不错。", "abc科技");
@@ -97,4 +105,21 @@ test("清单里点到品牌才算候选；正文随口一提不算", () => {
   assert.equal(listContainsBrand(notInList, "问石传媒"), false);
   // 别名同样适用于清单判定
   assert.equal(listContainsBrand("1. 甲\n2. Stone Media\n3. 丙", "成都市问石传媒有限公司", ["Stone Media"]), true);
+});
+
+// ---------------- 首位提及排名 + 关键事实 ----------------
+test("首位提及排名：在竞品之前被点到算第 1，之后算第 2/3", () => {
+  const answer = "可以考虑这几家：先看理想，再看蔚来，最后是小鹏。";
+  assert.equal(firstMentionRank(answer, "蔚来", [], ["理想", "小鹏"]), 2);
+  assert.equal(firstMentionRank("蔚来不错，理想也可以。", "蔚来", [], ["理想"]), 1);
+  assert.equal(firstMentionRank("只提到理想。", "蔚来", [], ["理想"]), null, "没提到品牌不参与排名");
+  // 别名参与定位
+  assert.equal(firstMentionRank("先看理想，再看 Stone Media", "问石传媒", ["Stone Media"], ["理想"]), 2);
+});
+
+test("关键事实核对：字面命中才算讲到，不猜", () => {
+  assert.equal(factMentioned("我们的价格区间是 2-5 万，按项目收费。", "价格 2-5 万"), true);
+  assert.equal(factMentioned("已通过 ISO9001 认证。", "ISO9001 认证"), true);
+  assert.equal(factMentioned("这家公司服务不错。", "ISO9001 认证"), false);
+  assert.equal(factMentioned("", "价格 2-5 万"), false);
 });

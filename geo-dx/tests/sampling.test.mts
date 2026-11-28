@@ -188,3 +188,18 @@ test("estimateQuestionCount 的边界：模板总能生成，题数只由档位�
   // custom 的题数由客户填的条数决定，展示层另算
   assert.equal(estimateQuestionCount("custom", { hasCategory: true, hasCompetitor: true }), 0);
 });
+
+test("行业题包：本地/工业/专业服务问法不同，但题数与分层不变", () => {
+  const local = buildSampleSpec({ brandName: "A", industry: "本地生活", categoryTerm: "家政" }, ENGINES);
+  assert.match(local.questions.find((q) => q.id === "demand")!.text, /本地/);
+
+  const industrial = buildSampleSpec({ brandName: "A", industry: "工业制造", categoryTerm: "除湿机" }, ENGINES);
+  assert.match(industrial.questions.find((q) => q.id === "demand")!.text, /采购/);
+
+  const pro = buildSampleSpec({ brandName: "A", industry: "专业服务", categoryTerm: "品牌策划" }, ENGINES);
+  assert.match(pro.questions.find((q) => q.id === "demand")!.text, /服务商/);
+
+  // 题包只改措辞，不改题数与分层：免费档分母必须稳定
+  assert.deepEqual(local.questions.map((q) => q.id), pro.questions.map((q) => q.id));
+  assert.deepEqual(industrial.questions.map((q) => q.id), pro.questions.map((q) => q.id));
+});

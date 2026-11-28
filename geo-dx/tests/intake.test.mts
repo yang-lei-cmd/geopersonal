@@ -108,12 +108,21 @@ test("提交体：免费档强制 standard × 2 轮且不带题面；付费档�
   );
   assert.deepEqual(free, {
     brandName: "蔚来",
+    aliases: [],
+    facts: [],
     officialSite: "",
     industry: "",
     categoryTerm: "",
     competitors: ["理想", "小鹏"],
     sampling: { profile: "standard", rounds: 2 },
   });
+
+  const withMeta = buildSubmitPayload(
+    draft({ brandName: "问石传媒", aliasesText: "问石, Stone Media", factsText: "价格 2-5 万、ISO9001" }),
+    { freeMode: true },
+  );
+  assert.deepEqual(withMeta.aliases, ["问石", "Stone Media"]);
+  assert.deepEqual(withMeta.facts, ["价格 2-5 万", "ISO9001"]);
 
   const paid = buildSubmitPayload(draft({ brandName: "蔚来", questionsText: "问题一\n问题二" }));
   assert.equal(paid.sampling.profile, "custom");

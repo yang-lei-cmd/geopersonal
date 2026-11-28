@@ -326,6 +326,12 @@ export default async function ResultPage({
               </span>
             </p>
           ) : null}
+          {report.firstMention && report.firstMention.ranked > 0 ? (
+            <p className="note" style={{ margin: "4px 0 0" }}>
+              被第一个点到的有 <strong>{report.firstMention.first}</strong> 条（共 {report.firstMention.ranked} 条提到你，
+              平均排第 {report.firstMention.avgRank ?? "—"} 位）
+            </p>
+          ) : null}
           <ul className="plain">
             <li>
               一共问了 {report.sample.planned} 次，实际问成 {report.sample.executed} 次，其中有效回答 {report.sample.valid} 条
@@ -444,6 +450,36 @@ export default async function ResultPage({
           <p className="note">这不是排名：AI 提到谁，只说明它这次回答时想到了谁。</p>
         </div>
       )}
+
+      {report.factCoverage && report.factCoverage.length > 0 ? (
+        <div className="card">
+          <div className="card-head">
+            <h2>别人搜你时，AI 有没有讲对你的关键事实</h2>
+            <span className="muted">只统计"这家公司靠谱吗"这类问题；字面命中，可当场核对</span>
+          </div>
+          <table>
+            <thead>
+              <tr>
+                <th>你填写的事实</th>
+                <th>讲到的回答</th>
+                <th>检查的回答</th>
+              </tr>
+            </thead>
+            <tbody>
+              {report.factCoverage.map((row) => (
+                <tr key={row.fact}>
+                  <td>{row.fact}</td>
+                  <td className="num">{row.hits}</td>
+                  <td className="num">{row.cells}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+          <p className="note">
+            讲到 = 回答原文里能搜到这条事实的字面表述（价格区间、资质名、服务范围）。没讲到不等于 AI 说错，只说明它没提。
+          </p>
+        </div>
+      ) : null}
 
       {/* ---------- 3. AI 引用谁 ----------
           只说「有没有数据」和「比例怎么算」；不回讲通道为何拿不到来源、

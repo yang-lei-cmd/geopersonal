@@ -947,6 +947,36 @@ export default function StartPage(): React.ReactElement {
                 </div>
 
                 <div className="field">
+                  <label htmlFor="aliases">品牌别名（可选）</label>
+                  <input
+                    id="aliases"
+                    type="text"
+                    value={draft.aliasesText}
+                    placeholder="例如：问石、Stone Media（逗号分隔，最多 5 个）"
+                    onChange={(event) => patch({ aliasesText: event.target.value })}
+                    aria-describedby="aliases-hint"
+                  />
+                  <span className="hint" id="aliases-hint">
+                    AI 回答常只说简称或英文名；填上这些写法，才不会被漏算成"没提到"。
+                  </span>
+                </div>
+
+                <div className="field">
+                  <label htmlFor="facts">关键事实（可选）</label>
+                  <input
+                    id="facts"
+                    type="text"
+                    value={draft.factsText}
+                    placeholder="例如：价格 2-5 万、ISO9001 认证、成都本地服务（逗号分隔）"
+                    onChange={(event) => patch({ factsText: event.target.value })}
+                    aria-describedby="facts-hint"
+                  />
+                  <span className="hint" id="facts-hint">
+                    填了会多一栏核对：别人搜你时，AI 有没有把你的价格/资质/服务范围讲出来。
+                  </span>
+                </div>
+
+                <div className="field">
                   <label htmlFor="site">官网（可选）</label>
                   <input
                     id="site"

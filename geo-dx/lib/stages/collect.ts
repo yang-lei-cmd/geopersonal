@@ -10,7 +10,7 @@
 // ============================================================
 import { callChat } from "../engine-client";
 import type { ResolvedEngine } from "../engines";
-import { isListAnswer, judgeBrandText, listContainsBrand } from "../judge";
+import { factMentioned, firstMentionRank, isListAnswer, judgeBrandText, listContainsBrand } from "../judge";
 import { gateGroupForSlot } from "../sampling";
 import type {
   CostEstimate,
@@ -33,6 +33,10 @@ export interface CollectOptions {
   brandName: string;
   /** 品牌别名（可选）：回答里常用简称/英文名，交给 judge 一起匹配 */
   aliases?: readonly string[];
+  /** 竞品（可选）：用于算首位提及排名 */
+  competitors?: readonly string[];
+  /** 关键事实（可选）：只用于 defense 层题目的核对 */
+  facts?: readonly string[];
   timeoutMs?: number;
   /** 每次调用之间的间隔（毫秒），给上游一点喘息 */
   gapMs?: number;
@@ -135,6 +139,13 @@ export async function collect(
 
         counter.ok += 1;
         const judged = judgeBrandText(result.answer, options.brandName, options.aliases ?? []);
+        // 首位提及排名：客户最关心的不是"提没提"，而是"和竞品比，你先被说到还是后被说到"
+        const rank = firstMentionRank(result.answer, options.brandName, options.aliases ?? [], options.competitors ?? []);
+        // 品牌防御核对：只对 defense 层题目算，且客户填了关键事实才算
+        const factHits =
+          slot.layer === "defense" && (options.facts?.length ?? 0) > 0
+            ? (options.facts ?? []).filter((fact) => factMentioned(result.answer, fact))
+            : undefined;
         // 候选判定（只对「应该给候选名单」的题面算）：清单型答案要求出现在某一条枚举项内，
         // 非清单型退回 brandMentioned——避免"正文随口一提"被算成"进了候选名单"。
         const listMode = slot.expectsList === true && isListAnswer(result.answer);
@@ -151,6 +162,8 @@ export async function collect(
           sources: result.sources,
           brandMentioned: judged.brandMentioned,
           ...(candidateMention === undefined ? {} : { candidateMention }),
+          ...(rank === null ? {} : { firstMentionRank: rank }),
+          ...(factHits === undefined ? {} : { factHits }),
           judged: judged.brandMentioned ? "observed" : judged.explicitUnknown ? "explicit_unknown" : "observed",
           errorCode: null,
           durationMs: result.durationMs,

@@ -185,6 +185,67 @@ export function judgeBrandText(answer: string, brandName: string, aliases: reado
   };
 }
 
+/**
+ * 首位提及排名：答案里第一次点到品牌时，前面已经出现了几个不同竞品。
+ * 1 = 在竞品之前被点到；null = 这条回答没提到品牌（不参与统计）。
+ */
+export function firstMentionRank(
+  answer: string,
+  brandName: string,
+  aliases: readonly string[] = [],
+  competitors: readonly string[] = [],
+): number | null {
+  if (!answer) return null;
+  const text = normalizeText(answer);
+  const compact = text.replace(/[\s·・\-—_/|.,、，。()（）]/g, "");
+  const indexOfToken = (token: string): number => {
+    const normalized = normalizeText(token);
+    const direct = text.indexOf(normalized);
+    if (direct >= 0) return direct;
+    const compactToken = normalized.replace(/[\s·・\-—_/|.,、，。()（）]/g, "");
+    return compact.indexOf(compactToken);
+  };
+
+  let brandIndex = -1;
+  for (const token of brandTokens(brandName, aliases)) {
+    const at = indexOfToken(token);
+    if (at >= 0 && (brandIndex < 0 || at < brandIndex)) brandIndex = at;
+  }
+  if (brandIndex < 0) return null;
+
+  let ahead = 0;
+  for (const competitor of competitors) {
+    const at = indexOfToken(competitor);
+    // 用压缩后的坐标会与原文坐标不一致，这里统一用原文坐标（normalizeText 后）
+    if (at >= 0 && at < brandIndex) ahead += 1;
+  }
+  return ahead + 1;
+}
+
+/**
+ * 「关键事实」是否被讲到（近似字面命中，不做语义推断）。
+ *
+ * 为什么用这么笨的办法：报告里这句话要能被客户当场核对——说"讲到了 ISO9001"，
+ * 就必须能在原文里搜到。宁可漏判（说没讲到），也不要把"猜它讲到了"写进报告。
+ */
+export function factMentioned(answer: string, fact: string): boolean {
+  if (!answer || !fact) return false;
+  const compact = (value: string): string =>
+    normalizeText(value).replace(/[\s·・\-—_/|.,、，。()（）:：;；!！?？"'"'《》<>]/g, "");
+  const haystack = compact(answer);
+  const needle = compact(fact);
+  if (!haystack || !needle) return false;
+  if (haystack.includes(needle)) return true;
+  const tokens = fact
+    .split(/[\s,，、/·|:：;；]+/)
+    .map((token) => compact(token))
+    .filter((token) => token.length >= 2);
+  if (tokens.length === 0) return false;
+  const hit = tokens.filter((token) => haystack.includes(token)).length;
+  // 两个以上词命中，或有一个较长的专有词（≥4 字）命中，才算讲到
+  return hit >= 2 || tokens.some((token) => token.length >= 4 && haystack.includes(token));
+}
+
 /** 枚举行：`1. 2、 3) - * • （1）` 这类开头，才算"清单项" */
 const LIST_ITEM_RE = /^\s*(?:\d+[.、)）]|[（(]\d+[）)]|[-*•·])\s*/;
 

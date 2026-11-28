@@ -62,6 +62,10 @@ export function validateSubmission(input: unknown): Validated {
   const aliases = asStringList(body.aliases)
     .filter((alias) => alias.length >= 2 && alias.length <= MAX_BRAND)
     .slice(0, 5);
+  // 关键事实（可选）：价格带/资质/服务范围，最多 6 条，只用于防御题核对
+  const facts = asStringList(body.facts)
+    .filter((fact) => fact.length >= 2 && fact.length <= 40)
+    .slice(0, 6);
   if (Array.isArray(body.competitors) && body.competitors.length > MAX_COMPETITORS) {
     errors.push(`竞品最多 ${MAX_COMPETITORS} 个`);
   }
@@ -101,6 +105,7 @@ export function validateSubmission(input: unknown): Validated {
 
   const request: DiagnosisRequest = { brandName };
   if (aliases.length > 0) request.aliases = aliases;
+  if (facts.length > 0) request.facts = facts;
   if (officialSite) request.officialSite = officialSite;
   if (industry) request.industry = industry;
   if (categoryTerm) request.categoryTerm = categoryTerm;

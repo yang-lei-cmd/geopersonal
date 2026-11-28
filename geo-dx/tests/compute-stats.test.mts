@@ -133,3 +133,26 @@ test("分平台候选率：只输出有候选语义格子的引擎", () => {
   assert.equal(deepseek.rate.p, 0.5);
   assert.equal(result.candidate.byEngine.some((row) => row.engine === "qwen"), false, "没有候选语义格子的引擎不出现在分平台表里");
 });
+
+test("首位提及聚合与关键事实覆盖（只统计 defense 层）", () => {
+  const result = computeStats({
+    spec: SPEC,
+    brandName: "蔚来",
+    competitors: ["理想"],
+    facts: ["价格 2-5 万", "ISO9001 认证"],
+    cells: [
+      cell({ engine: "deepseek", status: "ok", layer: "defense", answer: "蔚来价格 2-5 万", brandMentioned: true, firstMentionRank: 1, factHits: ["价格 2-5 万"], judged: "observed" }),
+      cell({ engine: "qwen", status: "ok", layer: "defense", answer: "先看理想，再看蔚来", brandMentioned: true, firstMentionRank: 2, factHits: [], judged: "observed" }),
+      cell({ engine: "qwen", status: "ok", expectsList: true, answer: "1. 蔚来", brandMentioned: true, firstMentionRank: 1, judged: "observed" }),
+    ],
+  });
+  assert.equal(result.firstMention.ranked, 3);
+  assert.equal(result.firstMention.first, 2);
+  assert.equal(result.firstMention.avgRank, 1.33);
+
+  const priceFact = result.factCoverage.find((row) => row.fact === "价格 2-5 万");
+  assert.ok(priceFact);
+  assert.equal(priceFact.cells, 2, "分母只算 defense 层回答");
+  assert.equal(priceFact.hits, 1);
+  assert.equal(result.factCoverage.find((row) => row.fact === "ISO9001 认证")?.hits, 0);
+});

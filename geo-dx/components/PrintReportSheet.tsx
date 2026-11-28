@@ -126,6 +126,12 @@ export default function PrintReportSheet({
             {report.candidate.mentions} / {report.candidate.cells} 条）
           </p>
         ) : null}
+        {report.firstMention && report.firstMention.ranked > 0 ? (
+          <p>
+            被第一个点到 <strong>{report.firstMention.first}</strong> 条（共 {report.firstMention.ranked} 条提到你，
+            平均第 {report.firstMention.avgRank ?? "—"} 位）
+          </p>
+        ) : null}
         <ul className="print-list">
           <li>模式：标准模式</li>
           <li>
@@ -137,6 +143,29 @@ export default function PrintReportSheet({
             </li>
           ) : null}
         </ul>
+        {report.factCoverage && report.factCoverage.length > 0 ? (
+          <>
+            <p>关键事实核对（只统计"这家公司靠谱吗"这类问题，字面命中可当场核对）：</p>
+            <table className="print-table">
+              <thead>
+                <tr>
+                  <th scope="col">你填写的事实</th>
+                  <th scope="col">讲到的回答</th>
+                  <th scope="col">检查的回答</th>
+                </tr>
+              </thead>
+              <tbody>
+                {report.factCoverage.map((row) => (
+                  <tr key={row.fact}>
+                    <td>{row.fact}</td>
+                    <td>{row.hits}</td>
+                    <td>{row.cells}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </>
+        ) : null}
       </section>
 
       <section className="print-section">

@@ -20,6 +20,8 @@ import type {
   CompetitorMention,
   EngineRate,
   EngineId,
+  FactCoverageRow,
+  FirstMentionStat,
   RateStat,
   SampleCell,
   SampleTally,
@@ -30,6 +32,8 @@ export interface StatsInput {
   spec: { engines: EngineId[]; plannedCalls: number };
   brandName: string;
   competitors?: readonly string[];
+  /** 关键事实（可选）：只统计 defense 层题目的覆盖情况 */
+  facts?: readonly string[];
 }
 
 export interface StatsResult {
@@ -37,6 +41,10 @@ export interface StatsResult {
   mentionRate: RateStat;
   /** 候选命中率：只在 expectsList=true 的有效回答上算（没有这类题时 n=0、p=null） */
   candidate: CandidateStat;
+  /** 首位提及排名：只统计"提到了品牌且算得出排名"的格子 */
+  firstMention: FirstMentionStat;
+  /** 关键事实覆盖：没填事实时为空数组 */
+  factCoverage: FactCoverageRow[];
   byEngine: EngineRate[];
   citationDomains: CitationDomainRow[];
   citationDomainMeta: CitationDomainMeta;
@@ -120,10 +128,32 @@ export function computeStats(input: StatsInput): StatsResult {
     okCells.map((cell) => ({ question: cell.question, answer: cell.answer })),
   );
 
+  // 首位提及排名：只统计提到了品牌、且算得出排名的格子；旧数据没有该字段 → ranked=0
+  const rankedCells = okCells.filter((cell) => typeof cell.firstMentionRank === "number");
+  const firstCount = rankedCells.filter((cell) => cell.firstMentionRank === 1).length;
+  const rankSum = rankedCells.reduce((sum, cell) => sum + (cell.firstMentionRank ?? 0), 0);
+  const firstMention: FirstMentionStat = {
+    ranked: rankedCells.length,
+    first: firstCount,
+    avgRank: rankedCells.length > 0 ? Math.round((rankSum / rankedCells.length) * 100) / 100 : null,
+  };
+
+  // 关键事实覆盖：只统计 defense 层有效回答；客户没填事实时返回空数组（报告不展示这块）
+  const defenseCells = okCells.filter((cell) => cell.layer === "defense");
+  const factCoverage: FactCoverageRow[] = (input.facts ?? [])
+    .filter((fact) => fact.trim().length > 0)
+    .map((fact) => ({
+      fact,
+      cells: defenseCells.length,
+      hits: defenseCells.filter((cell) => (cell.factHits ?? []).includes(fact)).length,
+    }));
+
   return {
     tally,
     mentionRate,
     candidate,
+    firstMention,
+    factCoverage,
     byEngine,
     citationDomains: citation.rows,
     citationDomainMeta: citation.meta,

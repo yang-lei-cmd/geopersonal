@@ -94,6 +94,13 @@ export interface SampleCell {
    * 旧数据没有该字段 → 候选率计算时按 brandMentioned 回退。
    */
   candidateMention?: boolean;
+  /**
+   * 首位提及排名：答案里第一次点到品牌时，前面已经出现了几个不同竞品（1 = 第一个被点到的）。
+   * 未提到品牌时为空。旧数据没有该字段 → 不参与统计。
+   */
+  firstMentionRank?: number;
+  /** 品牌防御核对：这条回答里命中了哪些「关键事实」（只对 defense 层题目计算） */
+  factHits?: string[];
   status: "ok" | "error" | "skipped";
   answer: string;
   sources: string[];
@@ -256,6 +263,11 @@ export interface DiagnosisRequest {
   brandName: string;
   /** 品牌别名（可选，逗号分隔由调用方拆好）：AI 回答里可能用简称/英文名，靠它补判定 */
   aliases?: string[];
+  /**
+   * 关键事实（可选）：价格带 / 资质 / 服务范围。
+   * 只用于「品牌防御」题的核对——AI 提到你时有没有讲到这些事实，不代表它在编造。
+   */
+  facts?: string[];
   officialSite?: string;
   industry?: string;
   /** 品类词（问题模板里的占位替换）；不传则用行业内置表 */
@@ -288,6 +300,10 @@ export interface DiagnosisReport {
   candidate?: CandidateStat;
   /** 题集指纹：冻结后复测必须同 hash，改题即新基线 */
   questionSet?: QuestionSetFingerprint;
+  /** 首位提及排名（v2.1 起）：你在答案里是第几个被点到的 */
+  firstMention?: FirstMentionStat;
+  /** 品牌防御核对（客户填了关键事实才算）：这些事实在防御题里被 AI 讲到了几条 */
+  factCoverage?: FactCoverageRow[];
   byEngine: EngineRate[];
   citationDomains: CitationDomainRow[];
   citationDomainMeta: CitationDomainMeta;
@@ -319,6 +335,25 @@ export interface QuestionSetFingerprint {
   version: number;
   /** 题面文本排序后拼接的 sha256 */
   sha256: string;
+}
+
+/** 首位提及排名统计：只统计"提到了品牌且能算出排名"的格子 */
+export interface FirstMentionStat {
+  /** 参与统计的格子数（提到了品牌） */
+  ranked: number;
+  /** 排名第 1（在竞品之前被点到）的格子数 */
+  first: number;
+  /** 平均排名（保留 2 位小数） */
+  avgRank: number | null;
+}
+
+/** 一条关键事实在防御题里的覆盖情况 */
+export interface FactCoverageRow {
+  fact: string;
+  /** 检查过的防御题有效回答数 */
+  cells: number;
+  /** 讲到这条事实的回答数 */
+  hits: number;
 }
 
 export type JobStatus = "queued" | "running" | "succeeded" | "failed";
