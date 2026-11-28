@@ -573,7 +573,7 @@ function sampleRow(report: DiagnosisReport): DiagnosisRow {
       ? "这次样本够用，可以把报告保存下来；过一两个月再测一次，能看出变化趋势"
       : verdict === "medium"
         ? tooFew
-          ? `加轮次或加题面，把有效回答做到 ≥${DIAGNOSIS_MIN_N} 条，再对外引用具体数字`
+          ? `再多问几个问题（或重复一轮），把有效回答做到 ${DIAGNOSIS_MIN_N} 条以上`
           : "看看失败/跳过集中在哪家引擎，修通后重跑一次再对外"
         : "先修失败原因（引擎连通性 / 额度 / 超时），否则再跑也是同样结果";
 
