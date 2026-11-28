@@ -280,14 +280,15 @@ async function handle(event) {
       const out = await app().rdb().rpc("geo_dx_code_take", { p_email: email, p_hash: codeHash });
       if (out && out.error) return json(500, { ok: false, error: String(out.error.message || out.error).slice(0, 300) });
       const raw = out && out.data !== undefined ? out.data : out;
-      // rpc 可能回字符串、单行对象或数组：三种都要能取到 'ok'/'wrong'/...
+      // 函数返回 jsonb（{result:"ok"}）；也兼容 SDK 直接给字符串/数组的旧形态
       let value = raw;
       if (Array.isArray(value)) value = value[0];
       if (value && typeof value === "object") {
-        value = value.geo_dx_code_take !== undefined ? value.geo_dx_code_take : Object.values(value)[0];
+        value = value.result !== undefined ? value.result : value.geo_dx_code_take !== undefined ? value.geo_dx_code_take : Object.values(value)[0];
       }
-      if (typeof value !== "string") value = "missing";
-      return json(200, { ok: true, result: value.slice(0, 20) });
+      const text = typeof value === "string" ? value.trim().toLowerCase() : "";
+      const allowed = ["ok", "wrong", "expired", "missing", "too_many"];
+      return json(200, { ok: true, result: allowed.includes(text) ? text : "missing" });
     }
 
     if (parsed && parsed.kind === "code_del") {
