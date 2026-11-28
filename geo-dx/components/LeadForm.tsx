@@ -16,10 +16,12 @@ export interface LeadCopy {
 export function LeadForm({ jobId, privacyVersion }: { jobId: string; privacyVersion: string }) {
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
+  const [phone, setPhone] = useState("");
   const [question, setQuestion] = useState("");
   const [busy, setBusy] = useState(false);
   const [errors, setErrors] = useState<string[]>([]);
   const [done, setDone] = useState(false);
+  const contactFilled = Boolean(email.trim() || phone.trim());
 
   async function submit(): Promise<void> {
     setBusy(true);
@@ -28,7 +30,7 @@ export function LeadForm({ jobId, privacyVersion }: { jobId: string; privacyVers
       const res = await fetch("/api/lead", {
         method: "POST",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({ jobId, name, email, question }),
+        body: JSON.stringify({ jobId, name, email, phone, question }),
       });
       const data = await res.json();
       if (!res.ok) {
@@ -46,7 +48,7 @@ export function LeadForm({ jobId, privacyVersion }: { jobId: string; privacyVers
   if (done) {
     return (
       <p className="note note--ok" role="status">
-        已收到，我们会按你留下的邮箱联系。联系人信息不会进入模型，也不会出现在公开报告里。
+        已收到，我们会按你留下的邮箱或手机联系。联系人信息不会进入模型，也不会出现在公开报告里。
       </p>
     );
   }
@@ -54,7 +56,7 @@ export function LeadForm({ jobId, privacyVersion }: { jobId: string; privacyVers
   return (
     <div>
       <p className="muted" style={{ margin: "0 0 12px", fontSize: 13 }}>
-        想进一步拆解修复顺序，可以自愿留下联系方式。只收工作邮箱，默认 {privacyVersion} 版本隐私说明，90 天后自动删除。
+        想进一步拆解修复顺序，可以自愿留下联系方式。邮箱或手机号填一项即可，默认 {privacyVersion} 版本隐私说明，90 天后自动删除。
       </p>
       <div className="row">
         <div className="field">
@@ -62,7 +64,7 @@ export function LeadForm({ jobId, privacyVersion }: { jobId: string; privacyVers
           <input id="lead-name" type="text" value={name} onChange={(event) => setName(event.target.value)} maxLength={80} />
         </div>
         <div className="field">
-          <label htmlFor="lead-email">工作邮箱</label>
+          <label htmlFor="lead-email">工作邮箱（选填）</label>
           <input
             id="lead-email"
             type="email"
@@ -70,6 +72,18 @@ export function LeadForm({ jobId, privacyVersion }: { jobId: string; privacyVers
             onChange={(event) => setEmail(event.target.value)}
             placeholder="name@company.com"
             maxLength={254}
+          />
+        </div>
+        <div className="field">
+          <label htmlFor="lead-phone">手机号（选填）</label>
+          <input
+            id="lead-phone"
+            type="tel"
+            inputMode="numeric"
+            value={phone}
+            onChange={(event) => setPhone(event.target.value)}
+            placeholder="11 位手机号"
+            maxLength={20}
           />
         </div>
       </div>
@@ -90,7 +104,7 @@ export function LeadForm({ jobId, privacyVersion }: { jobId: string; privacyVers
           ))}
         </ul>
       )}
-      <button onClick={submit} disabled={busy || !name.trim() || !email.trim()}>
+      <button onClick={submit} disabled={busy || !name.trim() || !contactFilled}>
         {busy ? "提交中…" : "提交联系方式"}
       </button>
     </div>

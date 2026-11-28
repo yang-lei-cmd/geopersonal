@@ -283,7 +283,8 @@ export interface PersistedLead {
   id: string;
   jobId: string;
   name: string;
-  email: string;
+  email?: string;
+  phone?: string;
   question: string;
   createdAt: string;
 }
@@ -373,7 +374,8 @@ export async function listCloudLeads(limit = 200): Promise<PersistedLead[] | nul
         typeof (item as PersistedLead).jobId === "string" &&
         // 后台会直接 lead.question.length / lead.name 渲染：缺字段就是整页 500
         typeof (item as PersistedLead).name === "string" &&
-        typeof (item as PersistedLead).email === "string" &&
+        // 邮箱与手机号改为可选（至少一项），旧数据只有 email，新数据可能有 phone
+        (typeof (item as PersistedLead).email === "string" || typeof (item as PersistedLead).phone === "string") &&
         typeof (item as PersistedLead).question === "string" &&
         typeof (item as PersistedLead).createdAt === "string",
     );
@@ -382,7 +384,120 @@ export async function listCloudLeads(limit = 200): Promise<PersistedLead[] | nul
   }
 }
 
-// ── 历史列表与保留期清理 ────────────────────────────────────
+// ── 邮箱校验记录（verified emails）──────────────────────────
+// 免费体检前的邮箱校验一旦通过就落一条：很多人校验完就走，既不提交体检也不留资，
+// 按留资口径完全看不见这批人。同样 best-effort，云端挂了不能影响校验本身。
+
+/** 结构类型：不 import verified-emails.ts，避免循环依赖 */
+export interface PersistedVerifiedEmail {
+  id: string;
+  email: string;
+  emailMasked?: string;
+  ip?: string;
+  /** 提交体检后回填；未提交时为空串 */
+  jobId?: string;
+  createdAt: string;
+}
+
+const VERIFIED_ID_RE = /^vmail_[0-9]{14}_[a-z0-9]{2,8}$/;
+
+/** 校验过的邮箱推到云端；永不抛 */
+export async function pushVerifiedEmail(
+  record: PersistedVerifiedEmail,
+): Promise<{ ok: boolean; error?: string }> {
+  if (!persistEnabled()) return { ok: false, error: "persist disabled" };
+  if (!record || !VERIFIED_ID_RE.test(String(record.id ?? ""))) {
+    return { ok: false, error: "invalid verified id" };
+  }
+  if (typeof record.email !== "string" || record.email.length === 0) {
+    return { ok: false, error: "invalid verified email" };
+  }
+  try {
+    assertInfraEgressAllowed(PERSIST_URL, "持久化中转（写邮箱校验）");
+    const res = await fetch(PERSIST_URL, {
+      method: "POST",
+      headers: {
+        "content-type": "application/json",
+        "x-persist-token": PERSIST_TOKEN,
+      },
+      body: JSON.stringify({ kind: "verify", verify: record }),
+      signal: AbortSignal.timeout(TIMEOUT_MS),
+      redirect: "manual",
+    });
+    if (!res.ok) return { ok: false, error: `HTTP ${res.status}` };
+    return { ok: true };
+  } catch (err) {
+    return { ok: false, error: String((err as Error)?.message ?? err).slice(0, 200) };
+  }
+}
+
+/**
+ * 取云端最近的全量邮箱校验记录（后台用）。
+ * 容器重建后本地文件是空的——没有这一条，管理员会以为「没人校验过邮箱」。
+ */
+export async function fetchVerifiedEmails(limit = 200): Promise<PersistedVerifiedEmail[] | null> {
+  if (!persistEnabled()) return null;
+  const requested = Number(limit);
+  const n = Number.isFinite(requested) ? Math.min(500, Math.max(1, Math.floor(requested))) : 200;
+  try {
+    assertInfraEgressAllowed(PERSIST_URL, "持久化中转（邮箱校验列表）");
+    const res = await fetch(`${PERSIST_URL}?kind=verified&limit=${n}`, {
+      headers: { "x-persist-token": PERSIST_TOKEN },
+      signal: AbortSignal.timeout(TIMEOUT_MS),
+      redirect: "manual",
+      cache: "no-store",
+    });
+    if (!res.ok) return null;
+    const body = (await res.json().catch(() => null)) as { verified?: unknown } | null;
+    if (!Array.isArray(body?.verified)) return null;
+    // 后台直接渲染 email / createdAt：缺字段的行漏进去就是整页 500
+    return body.verified.flatMap((item) => {
+      if (!item || typeof item !== "object") return [];
+      const row = item as Record<string, unknown>;
+      if (typeof row.id !== "string" || typeof row.email !== "string") return [];
+      if (typeof row.createdAt !== "string") return [];
+      const record: PersistedVerifiedEmail = {
+        id: row.id,
+        email: row.email,
+        ip: typeof row.ip === "string" ? row.ip : "",
+        // PG 里未回填的 job_id 是 NULL，归一成空串让上层统一按「未提交」判断
+        jobId: typeof row.jobId === "string" ? row.jobId : "",
+        createdAt: row.createdAt,
+      };
+      if (typeof row.emailMasked === "string" && row.emailMasked) {
+        record.emailMasked = row.emailMasked;
+      }
+      return [record];
+    });
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * 云端判定「这个邮箱是否已经用掉免费体检」。
+ * 返回 null 表示云端不可用——调用方不能把它当成「没用过」，否则断网时人人都能刷第二次。
+ */
+export async function fetchEmailUsed(email: string): Promise<boolean | null> {
+  if (!persistEnabled()) return null;
+  const normalized = typeof email === "string" ? email.trim().toLowerCase() : "";
+  if (!normalized || normalized.indexOf("@") < 0) return false;
+  try {
+    assertInfraEgressAllowed(PERSIST_URL, "持久化中转（邮箱是否已用）");
+    const res = await fetch(`${PERSIST_URL}?kind=email_used&email=${encodeURIComponent(normalized)}`, {
+      headers: { "x-persist-token": PERSIST_TOKEN },
+      signal: AbortSignal.timeout(TIMEOUT_MS),
+      redirect: "manual",
+      cache: "no-store",
+    });
+    if (!res.ok) return null;
+    const body = (await res.json().catch(() => null)) as { used?: unknown } | null;
+    if (typeof body?.used !== "boolean") return null;
+    return body.used;
+  } catch {
+    return null;
+  }
+}
 // 容器重建后本地列表是空的，但云端还有记录：/history 与 /admin 需要合并。
 // 清理同理——「30 天删除」必须对云端也成立，否则这句承诺只对本地成立。
 

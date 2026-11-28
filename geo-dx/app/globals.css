@@ -338,6 +338,7 @@ tr:last-child td {
 }
 
 input[type="text"],
+input[type="email"],
 input[type="url"],
 select,
 textarea {

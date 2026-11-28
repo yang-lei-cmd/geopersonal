@@ -28,6 +28,10 @@ export default function NotFound(): React.ReactElement {
         报告已超过 {REPORT_TTL_DAYS} 天保留期并被自动删除、或者地址写错了。
       </p>
       <p className="muted">
+        如果是别人转发的链接：让对方在报告页点「复制链接」重新发一次——复制出来的链接形如
+        <code className="mono">/r/&lt;报告&gt;/&lt;签名&gt;</code>，比带 <code className="mono">?t=</code> 的地址更不容易在转发时被截断。
+      </p>
+      <p className="muted">
         如果你手上是完整链接且刚拿到不久，可以把这条地址发给顾问，我们按作业号排查；
         也可以直接重新做一次诊断（约 1 分钟）。
       </p>

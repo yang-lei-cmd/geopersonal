@@ -12,13 +12,22 @@ const { validateLead, createLead, leadsForJob, purgeExpiredLeads, listLeads } = 
 
 const JOB = "dx_20261127000000_abc123";
 
-test("留资校验：缺字段、邮箱格式、超长都拦住", () => {
+test("留资校验：邮箱或手机至少一项，格式不对要拦住", () => {
   const bad = validateLead({ jobId: JOB, name: "", email: "not-an-email" });
   assert.equal(bad.ok, false);
   if (!bad.ok) {
     assert.ok(bad.errors.some((e) => e.includes("姓名")));
     assert.ok(bad.errors.some((e) => e.includes("邮箱格式")));
   }
+
+  // 两者都空 → 明确要求填一项
+  const neither = validateLead({ jobId: JOB, name: "张三" });
+  assert.equal(neither.ok, false);
+  if (!neither.ok) assert.ok(neither.errors.some((e) => e.includes("至少一项")));
+
+  // 手机号格式不对
+  const badPhone = validateLead({ jobId: JOB, name: "张三", phone: "12345" });
+  assert.equal(badPhone.ok, false);
 
   const longQuestion = validateLead({ jobId: JOB, name: "张三", email: "a@b.com", question: "x".repeat(1001) });
   assert.equal(longQuestion.ok, false);
@@ -27,18 +36,28 @@ test("留资校验：缺字段、邮箱格式、超长都拦住", () => {
   assert.equal(badJob.ok, false);
 });
 
+test("留资校验：只填手机号也合法（去空格/短横线）", () => {
+  const ok = validateLead({ jobId: JOB, name: "张三", phone: "138 0013 8000" });
+  assert.equal(ok.ok, true);
+  if (ok.ok) {
+    assert.equal(ok.value.phone, "13800138000");
+    assert.equal(ok.value.email, "");
+  }
+});
+
 test("留资校验：合法输入通过并去掉首尾空格", () => {
   const ok = validateLead({ jobId: JOB, name: "  张三 ", email: " zhang@company.com ", question: " 先修哪项？ " });
   assert.equal(ok.ok, true);
   if (ok.ok) {
     assert.equal(ok.value.name, "张三");
     assert.equal(ok.value.email, "zhang@company.com");
+    assert.equal(ok.value.phone, "");
     assert.equal(ok.value.question, "先修哪项？");
   }
 });
 
 test("创建留资后能按 jobId 查到；选填项留空也合法", () => {
-  const lead = createLead({ jobId: JOB, name: "李四", email: "li@x.com", question: "" });
+  const lead = createLead({ jobId: JOB, name: "李四", email: "li@x.com", phone: "", question: "" });
   assert.match(lead.id, /^lead_\d{14}_[a-z0-9]{6}$/);
   const found = leadsForJob(JOB);
   assert.equal(found.length, 1);
@@ -49,7 +68,7 @@ test("创建留资后能按 jobId 查到；选填项留空也合法", () => {
 
 test("TTL 过期清掉，未过期保留", () => {
   const now = Date.now();
-  const fresh = createLead({ jobId: "dx_20261127000001_fresh1", name: "新", email: "n@x.com", question: "" });
+  const fresh = createLead({ jobId: "dx_20261127000001_fresh1", name: "新", email: "n@x.com", phone: "", question: "" });
   assert.ok(fresh.createdAt);
 
   // 伪造一条 100 天前的记录

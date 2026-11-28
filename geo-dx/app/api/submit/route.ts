@@ -9,15 +9,23 @@
 // 而限流是按「次数」不是按「调用数」算的，等于限流形同虚设。
 import { NextResponse } from "next/server";
 import { FREE_MODE, FREE_PROFILE, GLOBAL_DAILY, PER_IP } from "@/lib/config";
+import { normalizeEmail, verifyEmailToken } from "@/lib/email-verify";
 import { configuredEngines } from "@/lib/engines";
 import { statusHref } from "@/lib/report-token";
 import { sweepNow } from "@/lib/ttl";
 import { submitDiagnosis } from "@/lib/pipeline";
 import { clientIp, hit, peek } from "@/lib/rate-limit";
 import { validateSubmission } from "@/lib/submission";
+import { bindEmailToJob, isEmailUsedForFree } from "@/lib/verified-emails";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 600;
+
+/**
+ * 进程内「同一邮箱正在提交」占位：挡并发双提交。
+ * 跨实例/重启后的兜底是云端 geo_dx_verified_emails 的 job_id 绑定（见 bindEmailToJob）。
+ */
+const emailInFlight = new Set<string>();
 
 function retryHint(retryAfterMs: number): string {
   const minutes = Math.max(1, Math.ceil(retryAfterMs / 60000));
@@ -47,6 +55,49 @@ export async function POST(request: Request): Promise<NextResponse> {
       },
       { status: 503 },
     );
+  }
+
+  // ---------- 免费模式：邮箱校验（硬门槛，且不消耗额度）----------
+  // 校验通过才能进入下面按 IP/全局的额度扣减：未校验的请求不该占别人的名额。
+  let verifiedEmail = "";
+  if (FREE_MODE) {
+    verifiedEmail = normalizeEmail((body as { email?: unknown }).email);
+    const verifyToken = (body as { emailVerifyToken?: unknown }).emailVerifyToken;
+    if (!verifiedEmail || !verifyEmailToken(verifiedEmail, verifyToken)) {
+      return NextResponse.json(
+        {
+          error: "请先完成邮箱校验，再开始免费体检。",
+          code: "EMAIL_NOT_VERIFIED",
+        },
+        { status: 403 },
+      );
+    }
+
+    // 同一邮箱只能免费体检一次：本地已用 → 直接拒；本地没用再问云端。
+    // 云端不可用时**不放行**——否则断网就是无限次免费体检的口子。
+    const used = await isEmailUsedForFree(verifiedEmail);
+    if (used === null) {
+      return NextResponse.json(
+        { error: "暂时无法确认该邮箱的使用状态，请稍后重试。", code: "EMAIL_USED_UNKNOWN" },
+        { status: 503 },
+      );
+    }
+    if (used) {
+      return NextResponse.json(
+        {
+          error: "这个邮箱已经用掉过一次免费体检了。想再测可以换个邮箱，或联系我们开通正式诊断。",
+          code: "EMAIL_ALREADY_USED",
+        },
+        { status: 409 },
+      );
+    }
+    if (emailInFlight.has(verifiedEmail)) {
+      return NextResponse.json(
+        { error: "这个邮箱正在提交中，请不要重复点击。", code: "EMAIL_IN_FLIGHT" },
+        { status: 409 },
+      );
+    }
+    emailInFlight.add(verifiedEmail);
   }
 
   // ---------- 免费模式：限流 + 档位锁定 ----------
@@ -96,6 +147,13 @@ export async function POST(request: Request): Promise<NextResponse> {
     sweepNow();
 
     const result = submitDiagnosis(finalRequest);
+
+    // 提交成功即把邮箱绑定到这次作业（本地同步生效，云端补写失败只记日志），
+    // 之后同一邮箱再来就是 409 EMAIL_ALREADY_USED。
+    if (FREE_MODE && verifiedEmail) {
+      await bindEmailToJob(verifiedEmail, result.jobId).catch(() => false);
+    }
+
     return NextResponse.json(
       {
         ...result,
@@ -110,5 +168,8 @@ export async function POST(request: Request): Promise<NextResponse> {
     );
   } catch (error) {
     return NextResponse.json({ error: (error as Error).message }, { status: 500 });
+  } finally {
+    // 无论成功失败都要释放占位，否则一次异常会把该邮箱永久卡在「提交中」
+    if (FREE_MODE && verifiedEmail) emailInFlight.delete(verifiedEmail);
   }
 }

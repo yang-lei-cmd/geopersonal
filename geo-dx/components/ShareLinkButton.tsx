@@ -9,11 +9,15 @@ import { useCallback, useState } from "react";
  * 只拼 pathname 会得到一个没有凭据、打开即 404 的链接——
  * 这种「看起来复制成功、对方打不开」的失败最难自查。
  */
-export default function ShareLinkButton({ className }: { className?: string }): JSX.Element {
+export default function ShareLinkButton(
+  { className, pathUrl }: { className?: string; pathUrl?: string } = {},
+): JSX.Element {
   const [state, setState] = useState<"idle" | "copied" | "failed">("idle");
 
   const handleCopy = useCallback(() => {
-    const url = location.href;
+    // 优先复制「路径式」链接：/r/<id>/<token>。IM 转发时可能丢查询串，
+    // 路径段不会丢——这就是「转发了却打不开」最常见的成因。
+    const url = pathUrl ? `${location.origin}${pathUrl}` : location.href;
     const done = (): void => {
       setState("copied");
       setTimeout(() => setState("idle"), 1800);
@@ -28,7 +32,7 @@ export default function ShareLinkButton({ className }: { className?: string }): 
       return;
     }
     navigator.clipboard.writeText(url).then(done).catch(fail);
-  }, []);
+  }, [pathUrl]);
 
   return (
     <button

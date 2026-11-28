@@ -433,9 +433,9 @@ function stabilityRow(report: DiagnosisReport): DiagnosisRow {
         label,
         metric,
         verdict: "medium",
-        conclusion: "闸口通过了，但两组各有样本偏少：一致性证据只算初步",
-        basis: `每组最少 ${minGroup} 条（门槛 ${STABILITY_MIN_GROUP}），而闸口 Jaccard 门槛本身只有 ${gate.thresholds.minJaccard}——小组样本很容易凑到「通过」`,
-        action: "把轮次加到 3 轮、每组做到 ≥4 条，再复测一次，稳定性结论才站得住",
+        conclusion: "两次问法的结果基本一致，但每组样本偏少，这条结论只能算初步",
+        basis: `每组只有 ${minGroup} 条有效回答（建议至少 ${STABILITY_MIN_GROUP} 条）；样本少的时候，两次结果「看起来一致」是很容易的`,
+        action: "把轮次加到 3 轮、每组做到 4 条以上，重新测一次，稳定性结论才更可靠",
       };
     }
     return {
@@ -444,12 +444,12 @@ function stabilityRow(report: DiagnosisReport): DiagnosisRow {
       metric,
       verdict: sameEngine ? "strong" : "medium",
       conclusion: sameEngine
-        ? "同一家引擎换一批样本，答案基本一致——这个数字可以对外引用"
-        : "旧口径（跨厂商）闸口通过，但这不等于「同引擎重跑也稳」；要对外承诺稳定性，需按同引擎 A/B 重算",
+        ? "同一家 AI 换一批问题后回答基本一致——这个结论可以对外用"
+        : "这次比的是不同 AI 之间的差异（旧版对比方式），不能当作「同一家 AI 不稳定」；同一家 AI 的两次对比还没做",
       basis: `${scopeNote}：${gate.reason}`,
       action: sameEngine
-        ? "同引擎的这份结论可以直接引用；跨厂商重叠度属于另一个口径，引用时请分开标注，两者不能互相替代"
-        : "用当前版本重跑一次（会按同引擎 A/B 分组），拿到同引擎对比的结论后，稳定性才适合引用",
+        ? "这份结论可以直接引用；不同 AI 之间的重合度属于另一种对比，引用时请分开说明，两者不能互相替代"
+        : "用新版重新测一次（按同一家 AI 分两组），拿到结果后再对外讲稳定性",
     };
   }
   if (gate.status === "rejected") {
@@ -459,12 +459,12 @@ function stabilityRow(report: DiagnosisReport): DiagnosisRow {
       metric,
       verdict: "weak",
       conclusion: sameEngine
-        ? "同一家引擎两批样本对不上：单次结果不能当结论用"
-        : "旧口径（跨厂商）判定不通过——它比的是不同厂商的说法差异，**不能当作「答案不稳定」**；同引擎 A/B 尚未重算",
+        ? "同一家 AI 两次问出来的答案差得比较多：只看单次结果不能当结论"
+        : "这次比的是不同 AI 之间的差异（旧版对比方式），不说明「同一家 AI 不稳定」；同一家 AI 的两次对比还没做",
       basis: `${scopeNote}：${gate.reason}`,
       action: sameEngine
-        ? "加大轮次（≥3 轮）重跑；若仍对不上，说明该题面本身不稳定，换题面"
-        : "用当前版本重跑一次（按同引擎 A/B），再判断是不是题面不稳定",
+        ? "把轮次加到 3 轮以上重跑；如果还是对不上，说明这个问题本身就不稳定，换一个问法"
+        : "用新版重新测一次（按同一家 AI 分两组），再判断是不是这个问题不稳定",
     };
   }
   return {
@@ -472,10 +472,10 @@ function stabilityRow(report: DiagnosisReport): DiagnosisRow {
     label,
     metric,
     verdict: "unknown",
-    conclusion: "样本不足以做交叉校验，稳定性未经验证",
-    basis: `闸口未执行：${gate.reason}`,
-    action: "跑基线档（8 题 × 3 轮）拿到两组各 ≥2 条样本，才能判稳不稳",
-    unknownReason: `闸口未执行（${gate.reason}），没有可比的第二组样本`,
+    conclusion: "有效回答太少，还判断不了两次结果稳不稳",
+    basis: `这次没有做两次对比：${gate.reason}`,
+    action: "跑基线档（8 个问题 × 3 轮），让两组各有 2 条以上回答，才能看出来稳不稳",
+    unknownReason: `没有可对比的第二组回答（${gate.reason}）`,
   };
 }
 

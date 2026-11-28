@@ -15,7 +15,8 @@ import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 import { buildAdminOverview } from "@/lib/admin-overview";
 import { isAdminConfigured, isAdminSession } from "@/lib/admin-session";
-import { listLeads } from "@/lib/leads";
+import { listLeads, type Lead } from "@/lib/leads";
+import { listVerifiedEmails, listCloudVerifiedEmails, type VerifiedEmail } from "@/lib/verified-emails";
 import { listCloudJobs, listCloudLeads } from "@/lib/persist";
 import { cloudRowToAdminJob, normalizeStatus } from "@/lib/cloud-to-local";
 import { queueState } from "@/lib/queue";
@@ -34,6 +35,7 @@ export const metadata: Metadata = {
 
 const RECENT_LIMIT = 20;
 const LEAD_LIMIT = 10;
+const VERIFIED_LIMIT = 10;
 
 const STATUS_LABEL: Record<JobStatus, string> = {
   queued: "排队中",
@@ -119,19 +121,55 @@ export default async function AdminPage({
   const localIds = new Set(localJobs.map((job) => job.id));
   const localLeads = listLeads();
   const localLeadIds = new Set(localLeads.map((lead) => lead.id));
-  // 作业与留资并行取：两者互不依赖，串行会让后台首屏白等两倍时间
-  const [cloudRows, cloudLeadRows] = await Promise.all([listCloudJobs(200), listCloudLeads(200)]);
+  const localVerified = listVerifiedEmails();
+  const localVerifiedIds = new Set(localVerified.map((record) => record.id));
+  // 作业 / 留资 / 邮箱校验并行取：三者互不依赖，串行会让后台首屏白等三倍时间
+  const [cloudRows, cloudLeadRows, cloudVerifiedRows] = await Promise.all([
+    listCloudJobs(200),
+    listCloudLeads(200),
+    listCloudVerifiedEmails(200),
+  ]);
   const cloudJobs = (cloudRows ?? [])
     .filter((row) => !localIds.has(row.id))
     .map(cloudRowToAdminJob);
   // 留资同理：本地为空（容器重建）时后台仍要能看到云端记录，否则管理员会以为「没人留资」
-  const cloudLeads = (cloudLeadRows ?? []).filter((lead) => !localLeadIds.has(lead.id));
+  const cloudLeads: Lead[] = (cloudLeadRows ?? [])
+    .filter((lead) => !localLeadIds.has(lead.id))
+    .map((lead) => ({
+      id: lead.id,
+      jobId: lead.jobId,
+      name: lead.name,
+      // 邮箱与手机号都可选：旧数据只有 email，新数据可能只有 phone
+      email: lead.email ?? "",
+      phone: lead.phone ?? "",
+      question: lead.question,
+      createdAt: lead.createdAt,
+    }));
+  // 邮箱校验同理：校验完没提交体检的人，本地与云端各存一份，按 id 去重（本地优先）
+  const cloudVerified: VerifiedEmail[] = (cloudVerifiedRows ?? [])
+    .filter((record) => !localVerifiedIds.has(record.id))
+    .map((record) => ({
+      id: record.id,
+      email: record.email,
+      emailMasked: record.emailMasked,
+      ip: record.ip ?? "",
+      jobId: record.jobId ?? "",
+      createdAt: record.createdAt,
+    }));
+  const verifiedMerged = [...localVerified, ...cloudVerified].sort((a, b) => {
+    const diff = Date.parse(b.createdAt) - Date.parse(a.createdAt);
+    return Number.isFinite(diff) ? diff : 0;
+  });
+  const verifiedEmails = verifiedMerged.slice(0, VERIFIED_LIMIT);
   // 行内动作要知道"这条只在云端"：那种行没有本地作业可重跑，删除也只删归档
   const cloudIds = new Set(cloudJobs.map((job) => job.id));
 
   // 两路云端调用分开记：只有一路失败时，笼统说"只统计本机"会和实际表格矛盾
   const jobsUnavailable = cloudRows === null;
   const leadsUnavailable = cloudLeadRows === null;
+  const verifiedUnavailable = cloudVerifiedRows === null;
+  // 概览卡片的告警文案只覆盖作业/留资两路；邮箱校验单独在自己的卡片里说，
+  // 否则一句「只统计本机」会和下面表格里的云端行互相矛盾。
   const cloudUnavailable = jobsUnavailable || leadsUnavailable;
   if (cloudUnavailable) {
     console.error("[admin] 云端列表不可用，本屏只显示本机数据（不代表云端数据丢失）");
@@ -358,6 +396,7 @@ export default async function AdminPage({
                   <th scope="col">时间</th>
                   <th scope="col">姓名</th>
                   <th scope="col">邮箱</th>
+                  <th scope="col">手机号</th>
                   <th scope="col">关联作业</th>
                   <th scope="col">问题</th>
                 </tr>
@@ -368,7 +407,10 @@ export default async function AdminPage({
                     <td className="num">{fmtTime(lead.createdAt)}</td>
                     <td>{lead.name}</td>
                     <td>
-                      <a href={`mailto:${lead.email}`}>{lead.email}</a>
+                      {lead.email ? <a href={`mailto:${lead.email}`}>{lead.email}</a> : <span className="muted">—</span>}
+                    </td>
+                    <td>
+                      {lead.phone ? <a href={`tel:${lead.phone}`}>{lead.phone}</a> : <span className="muted">—</span>}
                     </td>
                     <td>
                       <code className="mono" title={lead.jobId}>
@@ -376,6 +418,66 @@ export default async function AdminPage({
                       </code>
                     </td>
                     <td>{truncate(lead.question)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </section>
+
+      {/* ---------- 邮箱校验 ---------- */}
+      {/* 这一屏的意义：校验完就走的访客既不提交体检也不留资，按留资口径完全看不见。
+          所以后台必须能单独看到这批人，哪怕只有一条记录。 */}
+      <section className="card">
+        <div className="card-head">
+          <h2>最近邮箱校验</h2>
+          <span className="pill">{verifiedMerged.length} 条</span>
+        </div>
+
+        {verifiedUnavailable && (
+          <p className="muted" style={{ margin: 0 }}>
+            云端记录暂不可用，仅显示本机
+          </p>
+        )}
+
+        {verifiedEmails.length === 0 ? (
+          <p className="muted" style={{ margin: 0 }}>
+            暂无邮箱校验记录。校验发生在免费体检之前，没提交体检的也会记在这里。
+          </p>
+        ) : (
+          <div className="table-scroll">
+            <table>
+              <caption className="sr-only">最近邮箱校验（最多 10 条）</caption>
+              <thead>
+                <tr>
+                  <th scope="col">时间</th>
+                  <th scope="col">邮箱</th>
+                  <th scope="col">关联作业</th>
+                  <th scope="col">状态</th>
+                </tr>
+              </thead>
+              <tbody>
+                {verifiedEmails.map((record) => (
+                  <tr key={record.id}>
+                    <td className="num">{fmtTime(record.createdAt)}</td>
+                    <td>
+                      <a href={`mailto:${record.email}`}>{record.email}</a>
+                    </td>
+                    <td>
+                      {record.jobId ? (
+                        <code className="mono" title={record.jobId}>
+                          {shortId(record.jobId)}
+                        </code>
+                      ) : (
+                        <span className="muted">—</span>
+                      )}
+                    </td>
+                    <td>
+                      <span className={`pill ${record.jobId ? "pill--ok" : "pill--warn"}`}>
+                        {record.jobId ? "已提交体检" : "仅校验"}
+                      </span>
+                    </td>
                   </tr>
                 ))}
               </tbody>

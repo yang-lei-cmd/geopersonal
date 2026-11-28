@@ -2,6 +2,11 @@
 const nextConfig = {
   reactStrictMode: true,
   poweredByHeader: false,
+  async rewrites() {
+    // 路径式分享链接：/r/<id>/<token> → /result/<id>?t=<token>
+    // 有些 IM（微信/企微）转发时会丢掉查询串，路径段不会被丢，所以给出这种更耐转发的形态。
+    return [{ source: "/r/:id/:token", destination: "/result/:id?t=:token" }];
+  },
   // 本项目没有任何图片素材（报告中只有文字与数字）；关掉图片优化，少一条攻击面。
   images: { unoptimized: true },
   async headers() {

@@ -189,8 +189,14 @@ async function handle(event) {
       const jobId = lead && typeof lead.jobId === "string" ? lead.jobId.trim() : "";
       if (!LEAD_ID_RE.test(leadId)) return json(400, { ok: false, error: "invalid lead id" });
       if (!RUN_ID_RE.test(jobId)) return json(400, { ok: false, error: "invalid jobId" });
-      if (typeof lead.email !== "string" || !lead.email.trim()) {
-        return json(400, { ok: false, error: "lead.email 必填" });
+      if (typeof lead.email !== "string" && typeof lead.phone !== "string") {
+        return json(400, { ok: false, error: "lead.email / lead.phone 至少一项" });
+      }
+      if (typeof lead.email === "string" && lead.email.length > 254) {
+        return json(400, { ok: false, error: "email too long" });
+      }
+      if (typeof lead.phone === "string" && lead.phone.length > 20) {
+        return json(400, { ok: false, error: "phone too long" });
       }
       const out = await app()
         .rdb()
@@ -199,6 +205,33 @@ async function handle(event) {
       const err = out && out.error;
       if (err) return json(500, { ok: false, error: String(err.message || err).slice(0, 300) });
       return json(200, { ok: true, leadId });
+    }
+
+    // 邮箱校验记录：后台要看到「谁校验了邮箱」，即使他没留资
+    if (parsed && parsed.kind === "verify") {
+      const v = parsed.verify;
+      const id = v && typeof v.id === "string" ? v.id.trim() : "";
+      const email = v && typeof v.email === "string" ? v.email.trim() : "";
+      if (!/^vmail_[0-9]{14}_[a-z0-9]{2,8}$/.test(id)) return json(400, { ok: false, error: "invalid verify id" });
+      if (!email || email.length > 254 || email.indexOf("@") < 0) {
+        return json(400, { ok: false, error: "invalid email" });
+      }
+      const out = await app()
+        .rdb()
+        .from("geo_dx_verified_emails")
+        .upsert([
+          {
+            id: id,
+            email: email,
+            ip: typeof v.ip === "string" ? v.ip.slice(0, 64) : null,
+            job_id: typeof v.jobId === "string" && v.jobId ? v.jobId.slice(0, 128) : null,
+            created_at: v.createdAt || new Date().toISOString(),
+            payload: v,
+          },
+        ]);
+      const err = out && out.error;
+      if (err) return json(500, { ok: false, error: String(err.message || err).slice(0, 300) });
+      return json(200, { ok: true, verifyId: id });
     }
 
     const runId = parsed && typeof parsed.runId === "string" ? parsed.runId.trim() : "";
@@ -240,6 +273,45 @@ async function handle(event) {
         .map((row) => (typeof row.payload === "string" ? safeJson(row.payload) : row.payload))
         .filter((row) => row && typeof row === "object");
       return json(200, { ok: true, leads });
+    }
+
+    // 邮箱校验记录（后台用）：容器重建后本地为空，仍要能看到云端记录
+    if (String(query.kind || "") === "verified") {
+      const limit = Math.min(500, Math.max(1, Number(query.limit) || 200));
+      const out = await app().rdb().rpc("geo_dx_list_verified", { limit_n: limit });
+      if (out && out.error) {
+        return json(500, { ok: false, error: String(out.error.message || out.error).slice(0, 300) });
+      }
+      const raw = out && out.data !== undefined ? out.data : out;
+      const parsedOut = typeof raw === "string" ? safeJson(raw) : raw;
+      const rows = Array.isArray(parsedOut) ? parsedOut : parsedOut ? [parsedOut] : [];
+      return json(200, {
+        ok: true,
+        verified: rows.map(function (r) {
+          return {
+            id: r.id,
+            email: r.email,
+            jobId: r.job_id || "",
+            createdAt: r.created_at,
+          };
+        }),
+      });
+    }
+
+    // 同一邮箱是否已经用掉免费体检（job_id 已绑定 = 真的提交过）
+    if (String(query.kind || "") === "email_used") {
+      const email = String(query.email || "").trim().toLowerCase();
+      if (!email || email.length > 254 || email.indexOf("@") < 0) {
+        return json(400, { ok: false, error: "invalid email" });
+      }
+      const out = await app().rdb().rpc("geo_dx_email_used", { p_email: email });
+      if (out && out.error) {
+        return json(500, { ok: false, error: String(out.error.message || out.error).slice(0, 300) });
+      }
+      const raw = out && out.data !== undefined ? out.data : out;
+      const parsedOut = typeof raw === "string" ? safeJson(raw) : raw;
+      const used = Array.isArray(parsedOut) ? Boolean(parsedOut[0] && parsedOut[0].geo_dx_email_used) : Boolean(parsedOut);
+      return json(200, { ok: true, email, used });
     }
 
     // 留资查询：按 jobId 列出

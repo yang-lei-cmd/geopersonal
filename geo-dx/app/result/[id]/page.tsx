@@ -58,7 +58,7 @@ const JOB_STATUS_TEXT: Record<string, string> = {
 const STAGE_LABEL: Record<string, string> = {
   collect: "采集",
   stats: "统计",
-  gate: "闸口",
+  gate: "可信度检查",
 };
 
 const STATUS_LABEL: Record<string, string> = {
@@ -231,7 +231,7 @@ export default async function ResultPage({
         {/* report 传给客户端组件会被序列化进 HTML 的 RSC payload（客户查看源码可见），
             所以这里先剥掉成本说明：cost.note 是给我们算账的。 */}
         <DownloadReportButton report={reportForClient} token={token ?? ""} />
-        <ShareLinkButton />
+        <ShareLinkButton pathUrl={`/r/${id}/${token ?? ""}`} />
       </div>
       {/* 这行只给客户读，所以不放内部作业号（dx_ 开头的 runId）：客户用不上它，
           而它是我们的内部唯一标识。时间 + 行业才是这一行要传达的信息。 */}
@@ -284,7 +284,7 @@ export default async function ResultPage({
               计划 {report.sample.planned} 次调用，执行 {report.sample.executed} 次，有效 {report.sample.valid} 条
             </li>
             <li>
-              其中提及 {report.sample.mentioned} 条；失败 {report.sample.failed} 次（已从分母剔除）
+              其中提及 {report.sample.mentioned} 条；失败 {report.sample.failed} 次（已从统计里剔除）
             </li>
             <li>
               {report.spec.questions.length} 题 × {report.spec.rounds} 轮 × {report.spec.engines.length} 家
@@ -294,7 +294,7 @@ export default async function ResultPage({
 
         <div className="card">
           <div className="card-head">
-            <h2>闸口：这份结论能信吗</h2>
+            <h2>可信度检查：这份结论能信吗</h2>
             <span className={`pill ${GATE_CLASS[report.gate.status]}`}>{report.gate.status}</span>
           </div>
           <p style={{ margin: "0 0 12px", color: "var(--ink-2)", fontSize: 13.5 }}>{report.gate.reason}</p>
@@ -305,13 +305,13 @@ export default async function ResultPage({
                     沿用「A 组 vs B 组」会让客户把「不同厂商说法不同」误读成「你这家不稳」。 */}
                 <td>
                   {report.gate.mode === "same_engine"
-                    ? "证据 Jaccard（同引擎 A 组 vs B 组）"
-                    : "证据 Jaccard（旧口径：跨厂商比对）"}
+                    ? "证据重合度（同一家 AI 的 A 组 vs B 组）"
+                    : "证据重合度（旧版：不同 AI 之间对比）"}
                 </td>
                 <td className="num">{report.gate.jaccard === null ? "未计算" : report.gate.jaccard.toFixed(3)}</td>
               </tr>
               <tr>
-                <td>阈值（Jaccard ≥ / 提及率差 ≤）</td>
+                <td>合格线（重合度 ≥ / 提及率差 ≤）</td>
                 <td className="num">
                   {report.gate.thresholds.minJaccard} / {(report.gate.thresholds.maxDelta * 100).toFixed(0)} 个百分点
                 </td>
@@ -354,7 +354,7 @@ export default async function ResultPage({
       <div className="card">
         <div className="card-head">
           <h2>按引擎</h2>
-          <span className="muted">每家的分母是自己那批有效回答</span>
+          <span className="muted">每家只统计自己那批有效回答</span>
         </div>
         <table>
           <thead>
@@ -399,7 +399,7 @@ export default async function ResultPage({
               <tr>
                 <th>主体</th>
                 <th>被提到的回答</th>
-                <th>分母</th>
+                <th>样本数</th>
                 <th>提及率</th>
                 <th>95% 区间</th>
               </tr>
@@ -455,7 +455,7 @@ export default async function ResultPage({
           </div>
         )}
         <p className="note">
-          分母是「带引用的回答数」，不是全部回答——多数回答不引用任何链接，用总数当分母会把占比压成假象。
+          比例按「带引用的回答数」计算，不是全部回答——多数回答不引用任何链接，用总数当分母会把占比压成假象。
           同一回答里同域名只算一次命中。共 {report.citationDomainMeta.distinctDomains} 个域名。
         </p>
       </div>
@@ -482,11 +482,11 @@ export default async function ResultPage({
 
       {/* ---------- 边界 ---------- */}
       <div className="card">
-        <h2>口径与边界</h2>
-        <h3>本次口径</h3>
+        <h2>这份报告怎么读</h2>
+        <h3>本次统计方式</h3>
         <ul className="plain">
           <li>只调各 AI 平台直连接口，出网白名单外一律拒绝；不含任何内容平台数据。</li>
-          <li>分母 = 有效回答数（{report.sample.valid} 条）；失败与跳过不计入分母，也不当作 0%。</li>
+          <li>样本数 = 有效回答数（{report.sample.valid} 条）；失败与跳过不算样本，也不当作 0%。</li>
           <li>提及判定为确定性规则：品牌名归一化后按句匹配，明确拒答按未提及计。</li>
           <li>区间为 Wilson 95%，小样本下比正态近似更宽、更诚实。</li>
         </ul>
@@ -521,7 +521,7 @@ export default async function ResultPage({
           </div>
           {existingLeads.length > 0 ? (
             <p className="note note--ok">
-              这份报告已经留过联系方式，我们会按你留下的邮箱联系；不需要重复提交。
+              这份报告已经留过联系方式，我们会按你留下的邮箱或手机联系；不需要重复提交。
             </p>
           ) : (
             <LeadForm jobId={report.runId} privacyVersion={PRIVACY_VERSION} />

@@ -27,6 +27,8 @@ export interface Lead {
   jobId: string;
   name: string;
   email: string;
+  /** 手机号（可与邮箱二选一） */
+  phone: string;
   question: string;
   createdAt: string;
 }
@@ -34,15 +36,18 @@ export interface Lead {
 export interface LeadInput {
   jobId: string;
   name: string;
-  email: string;
+  email?: string;
+  phone?: string;
   question?: string;
 }
 
 export type LeadValidation =
-  | { ok: true; value: { jobId: string; name: string; email: string; question: string } }
+  | { ok: true; value: { jobId: string; name: string; email: string; phone: string; question: string } }
   | { ok: false; errors: string[] };
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
+// 国内手机号：11 位、1 开头；允许用户输入时带空格/短横线
+const PHONE_RE = /^1[3-9]\d{9}$/;
 
 /** 校验留资：宽松但要挡住明显的垃圾输入 */
 export function validateLead(raw: unknown): LeadValidation {
@@ -59,15 +64,23 @@ export function validateLead(raw: unknown): LeadValidation {
   else if (name.length > 80) errors.push("姓名过长（最多 80 字）");
 
   const email = typeof body.email === "string" ? body.email.trim() : "";
-  if (!email) errors.push("请填写工作邮箱");
-  else if (email.length > 254) errors.push("邮箱过长");
-  else if (!EMAIL_RE.test(email)) errors.push("邮箱格式不对");
+  if (email) {
+    if (email.length > 254) errors.push("邮箱过长");
+    else if (!EMAIL_RE.test(email)) errors.push("邮箱格式不对");
+  }
+
+  const phone = (typeof body.phone === "string" ? body.phone : "").replace(/[\s-]/g, "");
+  if (phone) {
+    if (!PHONE_RE.test(phone)) errors.push("手机号格式不对（11 位国内手机号）");
+  } else if (!email) {
+    errors.push("请填写邮箱或手机号（至少一项）");
+  }
 
   const question = typeof body.question === "string" ? body.question.trim() : "";
   if (question.length > 1000) errors.push("问题描述过长（最多 1000 字）");
 
   if (errors.length > 0) return { ok: false, errors };
-  return { ok: true, value: { jobId, name, email, question } };
+  return { ok: true, value: { jobId, name, email, phone, question } };
 }
 
 function ensureDir(): void {
@@ -134,12 +147,13 @@ function newLeadId(): string {
   return `lead_${stamp}_${Math.random().toString(36).slice(2, 8)}`;
 }
 
-export function createLead(value: { jobId: string; name: string; email: string; question: string }): Lead {
+export function createLead(value: { jobId: string; name: string; email: string; phone: string; question: string }): Lead {
   const lead: Lead = {
     id: newLeadId(),
     jobId: value.jobId,
     name: value.name,
     email: value.email,
+    phone: value.phone,
     question: value.question,
     createdAt: new Date().toISOString(),
   };
@@ -166,6 +180,7 @@ export async function createLeadPersisted(value: {
   jobId: string;
   name: string;
   email: string;
+  phone: string;
   question: string;
 }): Promise<Lead> {
   const lead = createLead(value);
@@ -189,7 +204,8 @@ export async function leadsForJobWithCloud(jobId: string): Promise<Lead[]> {
     id: row.id,
     jobId: row.jobId,
     name: row.name,
-    email: row.email,
+    email: row.email ?? "",
+    phone: row.phone ?? "",
     question: row.question,
     createdAt: row.createdAt,
   }));

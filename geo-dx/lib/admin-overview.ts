@@ -30,6 +30,7 @@ export interface AdminLeadRow {
   jobId: string;
   name: string;
   email: string;
+  phone: string;
   question: string;
   createdAt: string;
 }
@@ -107,7 +108,8 @@ export function buildAdminOverview(input: BuildOverviewInput): AdminOverview {
       id: lead.id,
       jobId: lead.jobId,
       name: lead.name,
-      email: lead.email,
+      email: lead.email ?? "",
+      phone: lead.phone ?? "",
       question: lead.question,
       createdAt: lead.createdAt,
     }));

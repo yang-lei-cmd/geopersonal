@@ -428,15 +428,15 @@ test("旧口径闸口（无 mode）不得被描述成「同引擎两批样本对
   } as unknown as GateVerdict;
 
   const row = rowOf(buildDiagnosisTable(report({ gate: legacyGate })), "stability");
-  assert.match(row.conclusion, /旧口径/);
-  assert.doesNotMatch(row.conclusion, /同一家引擎两批样本对不上/);
+  assert.match(row.conclusion, /旧版对比/);
+  assert.doesNotMatch(row.conclusion, /同一家 AI 两次问出来的答案差得比较多/);
   assert.match(row.basis, /跨厂商/);
 });
 
 test("同引擎闸口 rejected 仍然要说「两批样本对不上」（上面那条不能把它削弱）", () => {
   const sameEngineGate = { ...PASSED_GATE, status: "rejected" as const, reason: "两批样本对不上" };
   const row = rowOf(buildDiagnosisTable(report({ gate: sameEngineGate })), "stability");
-  assert.match(row.conclusion, /同一家引擎两批样本对不上/);
+  assert.match(row.conclusion, /同一家 AI 两次问出来的答案差得比较多/);
 });
 
 test("单引擎且 0 命中：必须是 weak，且不能出现「看得到你」", () => {
@@ -597,6 +597,6 @@ test("整表判定与建议动作不出现内部口吻：内部参考 / 别拿 /
 
   // 删词不是目的：中档判定仍要说清「能用到什么程度」与前提，不能改成一句好听话
   assert.match(medium.headline, /(优先级|引用|样本)/, `中档判定要说清用途与前提：${medium.headline}`);
-  // 稳定性动作仍要保住「两个口径不能混」这条信息，只是换成客户读得懂的说法
-  assert.match(rowOf(passed, "stability").action, /口径/, rowOf(passed, "stability").action);
+  // 稳定性动作仍要保住「两种对比不能混」这条信息，只是换成客户读得懂的说法
+  assert.match(rowOf(passed, "stability").action, /分开说明|互相替代/, rowOf(passed, "stability").action);
 });

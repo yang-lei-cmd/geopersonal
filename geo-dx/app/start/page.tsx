@@ -92,6 +92,37 @@ const STATUS_LABEL: Record<string, string> = {
   failed: "失败",
 };
 
+// ---------- 免费档的邮箱校验（服务端签 token，前端只负责状态机与脱敏展示） ----------
+type EmailVerifyStatus = "idle" | "checking" | "verified" | "error";
+
+interface EmailVerifyState {
+  status: EmailVerifyStatus;
+  email: string;
+  token: string | null;
+  message: string | null;
+}
+
+const EMPTY_EMAIL_VERIFY: EmailVerifyState = { status: "idle", email: "", token: null, message: null };
+const EMAIL_VERIFY_FALLBACK = "校验失败，请稍后再试";
+
+/** 前端脱敏：a***@b.com（留首字母与完整域名，够客户确认是自己填的那个） */
+function maskEmail(email: string): string {
+  const trimmed = email.trim();
+  const at = trimmed.lastIndexOf("@");
+  if (at <= 0) return trimmed;
+  return `${trimmed.slice(0, 1)}***@${trimmed.slice(at + 1)}`;
+}
+
+/** 取后端 message；拿不到就退到兜底话术，绝不把空字符串摆给客户 */
+function verifyMessageOf(data: unknown): string {
+  if (data && typeof data === "object") {
+    const record = data as { message?: unknown; error?: unknown };
+    if (typeof record.message === "string" && record.message.trim().length > 0) return record.message.trim();
+    if (typeof record.error === "string" && record.error.trim().length > 0) return record.error.trim();
+  }
+  return EMAIL_VERIFY_FALLBACK;
+}
+
 /** 草稿里是否有客户真的填过的东西（决定要不要显示「已恢复」） */
 function draftHasContent(draft: IntakeDraft): boolean {
   return Boolean(
@@ -123,6 +154,9 @@ export default function StartPage(): React.ReactElement {
   const [statusUrl, setStatusUrl] = useState<string | null>(null);
   const [status, setStatus] = useState<StatusData | null>(null);
   const [busy, setBusy] = useState(false);
+  /** 免费档的邮箱校验：idle → checking → verified | error */
+  const [emailInput, setEmailInput] = useState("");
+  const [emailVerify, setEmailVerify] = useState<EmailVerifyState>(EMPTY_EMAIL_VERIFY);
 
   const hydratedRef = useRef(false);
   const submittedRef = useRef(false);
@@ -130,6 +164,9 @@ export default function StartPage(): React.ReactElement {
   const lastFocusedStepRef = useRef<IntakeStep | null>(null);
 
   const freeMode = config?.freeMode === true;
+  /** 免费档必须先拿到邮箱校验凭证；非免费档这块 UI 不出现，也不传该字段 */
+  const emailVerified = emailVerify.status === "verified" && emailVerify.token !== null;
+  const emailBlocked = freeMode && !emailVerified;
   const ready = engines?.ready ?? 0;
   /** 引擎状态还没读到时不能判定「没有引擎」；只有明确读到 0 才拦人 */
   const enginesBlocked = engines !== null && engines.ready === 0;
@@ -302,13 +339,15 @@ export default function StartPage(): React.ReactElement {
   });
   const retryBlockedReason = enginesBlocked
     ? "当前没有可用的 AI 引擎，无法重跑。"
-    : draft.brandName.trim().length === 0
-      ? "品牌名为空，无法重跑。"
-      : busy
-        ? "正在提交…"
-        : status?.status !== "failed"
-          ? "当前作业还没有结束，不能重复提交。"
-          : null;
+    : emailBlocked
+      ? "先完成邮箱校验才能开始免费体检。"
+      : draft.brandName.trim().length === 0
+        ? "品牌名为空，无法重跑。"
+        : busy
+          ? "正在提交…"
+          : status?.status !== "failed"
+            ? "当前作业还没有结束，不能重复提交。"
+            : null;
 
   // ---------- 动作 ----------
   function patch(partial: Partial<IntakeDraft>): void {
@@ -341,10 +380,50 @@ export default function StartPage(): React.ReactElement {
     setRecovered(false);
     setSubmitErrors([]);
     setStep(1);
+    setEmailInput("");
+    setEmailVerify(EMPTY_EMAIL_VERIFY);
     try {
       window.localStorage.removeItem(DRAFT_STORAGE_KEY);
     } catch {
       // 隐私模式下删不掉：内存里已经清空，下次提交成功会再试一次
+    }
+  }
+
+  function resetEmailVerify(): void {
+    setEmailVerify(EMPTY_EMAIL_VERIFY);
+  }
+
+  /** 校验只问服务端「这个邮箱能不能收信」，前端不做第二套规则 */
+  async function verifyEmail(): Promise<void> {
+    if (emailVerify.status === "checking") return;
+    const email = emailInput.trim();
+    if (email.length === 0) {
+      setEmailVerify({ ...EMPTY_EMAIL_VERIFY, status: "error", message: "请先填写邮箱地址。" });
+      return;
+    }
+    setEmailVerify({ status: "checking", email, token: null, message: null });
+    try {
+      const res = await fetch("/api/verify-email", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ email }),
+      });
+      const data = (await res.json().catch(() => null)) as
+        | { email?: unknown; token?: unknown; expiresAt?: unknown }
+        | null;
+      if (!res.ok) {
+        setEmailVerify({ status: "error", email, token: null, message: verifyMessageOf(data) });
+        return;
+      }
+      if (typeof data?.token !== "string" || data.token.trim().length === 0) {
+        setEmailVerify({ status: "error", email, token: null, message: "校验响应缺少凭证，请稍后再试" });
+        return;
+      }
+      const verifiedEmail = typeof data.email === "string" && data.email.trim().length > 0 ? data.email.trim() : email;
+      setEmailInput(verifiedEmail);
+      setEmailVerify({ status: "verified", email: verifiedEmail, token: data.token, message: null });
+    } catch {
+      setEmailVerify({ status: "error", email, token: null, message: EMAIL_VERIFY_FALLBACK });
     }
   }
 
@@ -354,6 +433,10 @@ export default function StartPage(): React.ReactElement {
       setSubmitErrors(["当前没有可用的 AI 引擎，暂时无法诊断。请联系管理员配置后再试。"]);
       return;
     }
+    if (emailBlocked) {
+      setSubmitErrors(["先完成邮箱校验才能开始免费体检。"]);
+      return;
+    }
     if (!canAdvance(4, draft, { freeMode })) {
       setSubmitErrors(validateStep(4, draft, { freeMode }));
       return;
@@ -361,10 +444,17 @@ export default function StartPage(): React.ReactElement {
     setBusy(true);
     setSubmitErrors([]);
     try {
+      // 与 lib/intake.ts 的提交体保持一致，只按需追加邮箱校验凭证
+      const payload: Record<string, unknown> = { ...buildSubmitPayload(draft, { freeMode }) };
+      if (freeMode && emailVerify.token !== null) {
+        // 服务端要拿 email 校验令牌绑定关系，并把邮箱记到后台
+        payload.emailVerifyToken = emailVerify.token;
+        payload.email = emailVerify.email;
+      }
       const res = await fetch("/api/submit", {
         method: "POST",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify(buildSubmitPayload(draft, { freeMode })),
+        body: JSON.stringify(payload),
       });
       const data = (await res.json()) as {
         jobId?: unknown;
@@ -629,6 +719,67 @@ export default function StartPage(): React.ReactElement {
                         每个 IP 每小时最多 {config.perIpMax} 次，全站每天 {config.globalDailyMax} 次。
                       </p>
                     )}
+
+                    <div className="field">
+                      <label htmlFor="verify-email">邮箱校验</label>
+                      <span className="hint" id="verify-email-hint">
+                        免费体检前先确认一下邮箱（只校验格式，不发验证码；QQ/163/Gmail 都可以用）。
+                      </span>
+                      {emailVerified ? (
+                        <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 8 }}>
+                          <span className="note note--ok" style={{ margin: 0 }}>
+                            已校验：{maskEmail(emailVerify.email)}
+                          </span>
+                          <button
+                            type="button"
+                            className="btn-ghost"
+                            style={{ padding: "6px 12px" }}
+                            onClick={resetEmailVerify}
+                          >
+                            换一个
+                          </button>
+                        </div>
+                      ) : (
+                        <div style={{ display: "flex", flexWrap: "wrap", gap: 8 }}>
+                          <input
+                            id="verify-email"
+                            type="email"
+                            value={emailInput}
+                            maxLength={254}
+                            placeholder="you@company.com"
+                            autoComplete="email"
+                            aria-describedby="verify-email-hint"
+                            disabled={emailVerify.status === "checking"}
+                            style={{ flex: "1 1 220px", minWidth: 0 }}
+                            onChange={(event) => {
+                              setEmailInput(event.target.value);
+                              // 改了邮箱就把上一次的报错收掉，别让旧红字跟着新输入
+                              if (emailVerify.status === "error") setEmailVerify(EMPTY_EMAIL_VERIFY);
+                            }}
+                            onKeyDown={(event) => {
+                              if (event.key === "Enter") {
+                                event.preventDefault();
+                                void verifyEmail();
+                              }
+                            }}
+                          />
+                          <button
+                            type="button"
+                            className="btn-ghost"
+                            style={{ padding: "6px 12px", whiteSpace: "nowrap" }}
+                            onClick={() => void verifyEmail()}
+                            disabled={emailVerify.status === "checking"}
+                          >
+                            {emailVerify.status === "checking" ? "校验中…" : "验证邮箱"}
+                          </button>
+                        </div>
+                      )}
+                      {emailVerify.status === "error" && (
+                        <ul className="err" role="alert">
+                          <li>{emailVerify.message ?? EMAIL_VERIFY_FALLBACK}</li>
+                        </ul>
+                      )}
+                    </div>
                   </>
                 ) : (
                   <>
@@ -778,13 +929,18 @@ export default function StartPage(): React.ReactElement {
                   下一步
                 </button>
               ) : (
-                <button type="button" onClick={() => void submit()} disabled={!advanceOk || enginesBlocked || busy}>
+                <button type="button" onClick={() => void submit()} disabled={!advanceOk || enginesBlocked || busy || emailBlocked}>
                   {busy ? "提交中…" : freeMode ? "开始免费诊断" : "开始诊断"}
                 </button>
               )}
               <span className="muted">
                 第 {step} / {INTAKE_STEPS.length} 步
               </span>
+              {step === 4 && emailBlocked && (
+                <span className="muted" role="status">
+                  先完成邮箱校验才能开始免费体检
+                </span>
+              )}
               {gateReason && (
                 <span className="muted" role="status">
                   {gateReason}
@@ -858,7 +1014,7 @@ export default function StartPage(): React.ReactElement {
                 本次没有跑完。可以点「重新诊断」重跑；重跑会占用一次新的配额，失败不退。
               </p>
               <div className="wizard-actions">
-                <button type="button" onClick={() => void submit()} disabled={!retryAllowed}>
+                <button type="button" onClick={() => void submit()} disabled={!retryAllowed || emailBlocked}>
                   {busy ? "提交中…" : "重新诊断"}
                 </button>
                 {!retryAllowed && retryBlockedReason && (
