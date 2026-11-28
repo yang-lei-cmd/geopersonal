@@ -432,8 +432,7 @@ export default async function ResultPage({
         </div>
         {report.citationDomains.length === 0 ? (
           <p className="note">
-            这一批回答都没有给出可解析的引用域名。这不等于「没有信源」，只说明本次回答没有引用行为——
-            接入更多带联网能力的引擎后这个板块才会变厚。
+            这一批回答里没有出现任何网页来源，所以这里暂时没有可展示的数据。
           </p>
         ) : (
           <div className="bars">

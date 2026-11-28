@@ -249,6 +249,31 @@ tr:last-child td {
   background: var(--accent-soft);
 }
 
+/* 进行中的转圈：替代裸英文状态文字，让用户一眼看出还在跑 */
+.spinner {
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  border: 2px solid currentColor;
+  border-right-color: transparent;
+  border-radius: 50%;
+  animation: spin 0.8s linear infinite;
+}
+
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .spinner {
+    animation: none;
+    border-right-color: currentColor;
+    opacity: 0.6;
+  }
+}
+
 /* ---------- 条形图 ---------- */
 .bars {
   display: grid;

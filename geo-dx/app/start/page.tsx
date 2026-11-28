@@ -79,9 +79,9 @@ const PROFILE_LABEL: Record<IntakeProfile, string> = {
 };
 
 const STAGE_LABEL: Record<string, string> = {
-  collect: "采集",
-  stats: "统计",
-  gate: "闸口",
+  collect: "收集回答",
+  stats: "统计结果",
+  gate: "一致性检查",
 };
 
 const STATUS_LABEL: Record<string, string> = {
@@ -616,8 +616,8 @@ export default function StartPage(): React.ReactElement {
                 ) : freeMode ? (
                   <>
                     <p className="muted">
-                      免费档口径固定：每题 <strong>2 轮</strong>（同一家引擎分 A / B 两批做一致性校验），最多{" "}
-                      <strong>4 题</strong>；品类词留空时只跑品牌直问。题面是中性开放题，不含「请推荐某某」这类引导词。
+                      免费版固定问 <strong>2 遍</strong>、最多 <strong>4 个问题</strong>。同一个问题问两遍，
+                      是为了看 AI 的回答稳不稳定；问题会按客户真实会问的说法来写，不写「请推荐某某」这种引导话。
                     </p>
                     <p className="note">
                       当前 <strong>{ready}</strong> 家 AI 引擎参与。本次计划：<strong>{questionCount}</strong> 题 ×{" "}
@@ -634,7 +634,7 @@ export default function StartPage(): React.ReactElement {
                   <>
                     {configError && (
                       <p className="note note--warn">
-                        未能读取服务端口径，下面按标准档显示；如果服务端开启了免费模式，提交时会以免费口径执行。
+                        暂时没读到检测设置，下面先按标准档显示；如果服务端开着免费模式，提交时会按免费版执行。
                       </p>
                     )}
                     <div className="row">
@@ -803,11 +803,12 @@ export default function StartPage(): React.ReactElement {
               }`}
             >
               {status === null ? "已提交" : (STATUS_LABEL[status.status] ?? status.status)}
+              {status !== null && status.status !== "succeeded" && status.status !== "failed" ? <span className="spinner" aria-hidden="true" /> : null}
             </span>
           </div>
 
           <p className="muted">
-            作业 <span className="mono">{jobId}</span> · 串行执行，通常 1–4 分钟；可以保持本页打开，完成后会自动跳转。
+            正在执行，通常 1–4 分钟；可以保持本页打开，完成后会自动跳转。
           </p>
 
           {status === null ? (

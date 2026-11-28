@@ -28,7 +28,7 @@ export const INTAKE_STEPS: readonly IntakeStep[] = [1, 2, 3, 4];
 export const STEP_LABEL: Record<IntakeStep, string> = {
   1: "诊断对象",
   2: "竞品",
-  3: "采样口径",
+  3: "检测方式",
   4: "确认提交",
 };
 

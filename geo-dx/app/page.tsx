@@ -45,9 +45,18 @@ const PROFILE_LABEL: Record<string, string> = {
 const PROFILES = ["quick", "standard", "baseline"] as const;
 
 const STAGE_LABEL: Record<string, string> = {
-  collect: "采集",
-  stats: "统计",
-  gate: "闸口",
+  collect: "收集回答",
+  stats: "统计结果",
+  gate: "一致性检查",
+};
+
+const STATUS_LABEL: Record<string, string> = {
+  queued: "排队中",
+  pending: "等待中",
+  running: "执行中",
+  succeeded: "已完成",
+  failed: "失败",
+  skipped: "已跳过",
 };
 
 export default function HomePage(): React.ReactElement {
@@ -462,7 +471,8 @@ export default function HomePage(): React.ReactElement {
           <div className="card-head">
             <h2>进度</h2>
             <span className={`pill ${status.status === "succeeded" ? "pill--ok" : status.status === "failed" ? "pill--bad" : "pill--accent"}`}>
-              {status.status}
+              {STATUS_LABEL[status.status] ?? status.status}
+              {status.status !== "succeeded" && status.status !== "failed" ? <span className="spinner" aria-hidden="true" /> : null}
             </span>
           </div>
           <div className="stages">
@@ -470,7 +480,7 @@ export default function HomePage(): React.ReactElement {
               <div className="stage" key={name}>
                 <span className="stage-name">{name}</span>
                 <span className={`pill ${stage.status === "succeeded" ? "pill--ok" : stage.status === "failed" ? "pill--bad" : stage.status === "running" ? "pill--accent" : ""}`}>
-                  {stage.status}
+                  {STATUS_LABEL[stage.status] ?? stage.status}
                 </span>
                 <span className="muted">
                   {STAGE_LABEL[name] ?? name}
@@ -494,7 +504,7 @@ export default function HomePage(): React.ReactElement {
       )}
 
       <p className="muted" style={{ marginTop: 28 }}>
-        能力边界写在每一份报告的末尾：只测 AI 回答层、单次快照、文本出现不等于被推荐、不做主体消歧、未测就是未测。
+        这份结果只代表这一次提问里 AI 的回答，不等于长期排名。查看时请注意：单次快照、只统计 AI 是否提到你。
       </p>
     </main>
   );
