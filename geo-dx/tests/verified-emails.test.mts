@@ -21,6 +21,7 @@ const {
   maskEmail,
   isEmailUsedLocally,
   isEmailBoundLocally,
+  isEmailExempt,
   bindEmailToJob,
 } = await import(
   "../lib/verified-emails.ts"
@@ -109,6 +110,30 @@ test("校验过就算用掉；绑定作业只是补 jobId（两个判定必须�
   // 大小写 / 首尾空格都要归一，否则 'ONCE@X.COM' 就能再白嫖一次
   assert.equal(isEmailUsedLocally("  once@x.com "), true);
   assert.equal(isEmailBoundLocally("  once@x.com "), true);
+});
+
+test("白名单邮箱不受「一个邮箱只能用一次」限制（列表来自环境变量）", () => {
+  const saved = process.env.GEO_EMAIL_WHITELIST;
+  try {
+    const email = "vip@corp.example.cn";
+    const record = recordVerifiedEmail({ email, jobId: "dx_20261128000000_vip001" });
+    assert.equal(isEmailUsedLocally(email), true, "默认算用过");
+    assert.equal(isEmailBoundLocally(email), true, "默认算已绑定");
+
+    process.env.GEO_EMAIL_WHITELIST = `  ${email.toUpperCase()} , other@x.com `;
+    assert.equal(isEmailExempt(email), true, "名单大小写/空格不敏感");
+    assert.equal(isEmailExempt("nobody@x.com"), false);
+    assert.equal(isEmailUsedLocally(email), false, "白名单内不算用过");
+    assert.equal(isEmailBoundLocally(email), false, "白名单内不算已绑定");
+
+    // 清掉环境变量后恢复限制
+    delete process.env.GEO_EMAIL_WHITELIST;
+    assert.equal(isEmailUsedLocally(email), true);
+    assert.ok(record.id.startsWith("vmail_"));
+  } finally {
+    if (saved === undefined) delete process.env.GEO_EMAIL_WHITELIST;
+    else process.env.GEO_EMAIL_WHITELIST = saved;
+  }
 });
 
 test("超过上限时丢最旧的（上限可注入）", () => {

@@ -223,14 +223,34 @@ export async function listCloudVerifiedEmails(limit = 200): Promise<VerifiedEmai
 }
 
 /**
+ * 「不在限制之内的邮箱」名单：逗号分隔的环境变量 `GEO_EMAIL_WHITELIST`。
+ *
+ * 用途：内部/客户测试号需要反复跑免费体检，不该被「一个邮箱只能用一次」挡住。
+ * 放环境变量而不是写死代码：改名单不需要发版，也不会把真实邮箱写进仓库。
+ */
+export function isEmailExempt(emailRaw: string): boolean {
+  const email = normalizeEmailInput(emailRaw);
+  if (!email) return false;
+  const raw = process.env.GEO_EMAIL_WHITELIST?.trim();
+  if (!raw) return false;
+  return raw
+    .split(",")
+    .map((item) => item.trim().toLowerCase())
+    .filter(Boolean)
+    .includes(email);
+}
+
+/**
  * 该邮箱是否已经用掉免费体检。
  *
  * 口径：**校验通过即算用掉**（不看有没有提交作业）——同一邮箱反复校验就是在反复拿免费额度。
  * jobId 只用于后台展示「是否已提交体检」，不再参与判定。
+ * 例外：`GEO_EMAIL_WHITELIST` 里的邮箱永远视为「未用」。
  */
 export function isEmailUsedLocally(emailRaw: string): boolean {
   const email = normalizeEmailInput(emailRaw);
   if (!email) return false;
+  if (isEmailExempt(email)) return false;
   return readAll().some((record) => normalizeEmailInput(record.email) === email);
 }
 
@@ -241,6 +261,7 @@ export function isEmailUsedLocally(emailRaw: string): boolean {
 export async function isEmailUsedForFree(emailRaw: string): Promise<boolean | null> {
   const email = normalizeEmailInput(emailRaw);
   if (!email) return false;
+  if (isEmailExempt(email)) return false;
   if (isEmailUsedLocally(email)) return true;
   return fetchEmailUsed(email);
 }
@@ -249,6 +270,7 @@ export async function isEmailUsedForFree(emailRaw: string): Promise<boolean | nu
 export function isEmailBoundLocally(emailRaw: string): boolean {
   const email = normalizeEmailInput(emailRaw);
   if (!email) return false;
+  if (isEmailExempt(email)) return false;
   return readAll().some(
     (record) => normalizeEmailInput(record.email) === email && Boolean(record.jobId && record.jobId.trim()),
   );
@@ -261,6 +283,7 @@ export function isEmailBoundLocally(emailRaw: string): boolean {
 export async function isEmailBoundForFree(emailRaw: string): Promise<boolean | null> {
   const email = normalizeEmailInput(emailRaw);
   if (!email) return false;
+  if (isEmailExempt(email)) return false;
   if (isEmailBoundLocally(email)) return true;
   return fetchEmailBound(email);
 }
