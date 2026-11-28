@@ -14,6 +14,7 @@ import { aggregateCitationDomains } from "../stats/citations";
 import { buildMentionComparison } from "../stats/mentions";
 import { rateStat } from "../stats/wilson";
 import type {
+  CandidateStat,
   CitationDomainMeta,
   CitationDomainRow,
   CompetitorMention,
@@ -34,6 +35,8 @@ export interface StatsInput {
 export interface StatsResult {
   tally: SampleTally;
   mentionRate: RateStat;
+  /** 候选命中率：只在 expectsList=true 的有效回答上算（没有这类题时 n=0、p=null） */
+  candidate: CandidateStat;
   byEngine: EngineRate[];
   citationDomains: CitationDomainRow[];
   citationDomainMeta: CitationDomainMeta;
@@ -59,6 +62,15 @@ export function computeStats(input: StatsInput): StatsResult {
   };
 
   const mentionRate = rateStat(tally.mentioned, tally.valid);
+
+  // 候选命中率：分母只算「应该给候选名单」的题（expectsList=true）。
+  // 旧数据没有这个字段 → 一律不参与，返回 n=0/p=null，报告里显示「未测」而不是 0%。
+  const listCells = okCells.filter((cell) => cell.expectsList === true);
+  const candidate: CandidateStat = {
+    rate: rateStat(listCells.filter((cell) => cell.brandMentioned).length, listCells.length),
+    cells: listCells.length,
+    mentions: listCells.filter((cell) => cell.brandMentioned).length,
+  };
 
   const byEngine: EngineRate[] = spec.engines.map((engineId) => {
     const engineCells = cells.filter((cell) => cell.engine === engineId);
@@ -97,6 +109,7 @@ export function computeStats(input: StatsInput): StatsResult {
   return {
     tally,
     mentionRate,
+    candidate,
     byEngine,
     citationDomains: citation.rows,
     citationDomainMeta: citation.meta,

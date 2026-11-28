@@ -64,3 +64,38 @@ test("byEngine：一格都没有的引擎是 unconfigured（不是 error）", ()
   const result = computeStats({ spec: SPEC, brandName: "蔚来", cells: [] });
   assert.ok(result.byEngine.every((item) => item.status === "unconfigured"));
 });
+
+// ---------------- 候选命中率（v2 主 KPI）----------------
+// 口径：分母只算 expectsList=true 的有效回答。旧数据没有该字段 → 不得进入分母（return n=0/p=null）。
+test("候选命中率只统计「应该给候选名单」的题面", () => {
+  const result = computeStats({
+    spec: SPEC,
+    brandName: "蔚来",
+    cells: [
+      // 候选题：2 条里 1 条提到 → 50%
+      cell({ engine: "deepseek", status: "ok", expectsList: true, answer: "推荐蔚来", brandMentioned: true, judged: "observed" }),
+      cell({ engine: "qwen", status: "ok", expectsList: true, answer: "推荐理想", brandMentioned: false, judged: "observed" }),
+      // 非候选题（品牌直问）：不参与候选率
+      cell({ engine: "deepseek", status: "ok", expectsList: false, answer: "蔚来不错", brandMentioned: true, judged: "observed" }),
+      // 旧数据：没有 expectsList 字段，也不参与
+      cell({ engine: "qwen", status: "ok", answer: "蔚来", brandMentioned: true, judged: "observed" }),
+      // 失败格子不进分母
+      cell({ engine: "deepseek", status: "error", expectsList: true, errorCode: "timeout" }),
+    ],
+  });
+  assert.equal(result.candidate.cells, 2);
+  assert.equal(result.candidate.mentions, 1);
+  assert.equal(result.candidate.rate.n, 2);
+  assert.equal(result.candidate.rate.p, 0.5);
+});
+
+test("候选语义题一格都没有时：n=0、p=null（显示未测，而不是 0%）", () => {
+  const result = computeStats({
+    spec: SPEC,
+    brandName: "蔚来",
+    cells: [cell({ engine: "deepseek", status: "ok", answer: "蔚来不错", brandMentioned: true, judged: "observed" })],
+  });
+  assert.equal(result.candidate.cells, 0);
+  assert.equal(result.candidate.rate.n, 0);
+  assert.equal(result.candidate.rate.p, null);
+});

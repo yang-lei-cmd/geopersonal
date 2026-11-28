@@ -84,6 +84,9 @@ export interface SampleCell {
    * 旧工件没有这个字段，读取时按 round 奇偶回退推导。
    */
   group?: "A" | "B";
+  /** 题面分层与候选语义（v2 起冗余落盘，旧数据没有就是 undefined） */
+  layer?: QuestionLayer;
+  expectsList?: boolean;
   status: "ok" | "error" | "skipped";
   answer: string;
   sources: string[];
@@ -98,7 +101,21 @@ export interface Question {
   text: string;
   /** 意图分类，用于覆盖矩阵（可选） */
   intent: string;
+  /**
+   * 采购意图分层（题面库 v2）：
+   * demand=需求描述、select=选型、compare=对比、scenario=场景约束、defense=品牌防御、rival=竞品镜像。
+   * 旧题面没有这个字段，按 undefined 处理。
+   */
+  layer?: QuestionLayer;
+  /**
+   * 这题是否"应该给出候选名单"（select/demand/compare/rival 为 true）。
+   * 候选命中率只在 expectsList=true 的格子上算——没有候选语义的题算进来会把分母掺水。
+   */
+  expectsList?: boolean;
 }
+
+/** 采购意图分层：决定这题在报告里算什么指标 */
+export type QuestionLayer = "demand" | "select" | "compare" | "scenario" | "defense" | "rival";
 
 /** 采样计划：题面 × 轮次 × 引擎 = 计划调用数 */
 export interface SampleSpec {
@@ -255,6 +272,13 @@ export interface DiagnosisReport {
   sample: SampleTally;
   /** 主品牌提及率（分母 = 有效回答） */
   mentionRate: RateStat;
+  /**
+   * 候选命中率（v2 起）：只在「应该给候选名单」的题面（expectsList=true）上算。
+   * 旧报告没有这个字段 → 报告页按 undefined 处理，不显示。
+   */
+  candidate?: CandidateStat;
+  /** 题集指纹：冻结后复测必须同 hash，改题即新基线 */
+  questionSet?: QuestionSetFingerprint;
   byEngine: EngineRate[];
   citationDomains: CitationDomainRow[];
   citationDomainMeta: CitationDomainMeta;
@@ -267,6 +291,23 @@ export interface DiagnosisReport {
   warnings: string[];
   /** 能力边界（写死在代码里，不靠人记） */
   limits: string[];
+}
+
+/** 候选命中率：分母只算 expectsList=true 的有效回答 */
+export interface CandidateStat {
+  rate: RateStat;
+  /** 参与计算的格子数（expectsList=true 且 status=ok） */
+  cells: number;
+  /** 其中被列入候选（brandMentioned）的格子数 */
+  mentions: number;
+}
+
+export interface QuestionSetFingerprint {
+  /** 例：standard-v2 / baseline-v2 */
+  id: string;
+  version: number;
+  /** 题面文本排序后拼接的 sha256 */
+  sha256: string;
 }
 
 export type JobStatus = "queued" | "running" | "succeeded" | "failed";

@@ -55,23 +55,49 @@ test("题面必须自含主语：认知题里出现品牌名，品类题里出�
   assert.ok(texts.some((text) => text.includes("护肤品")));
 });
 
-test("没填品类词时用行业名兜底；两者都没有就跳过品类题，不编造「这个品类」", () => {
+test("没填品类词时用行业名兜底；都没有就用通用说法，不编造「这个品类」", () => {
   const byIndustry = buildSampleSpec({ brandName: "A", industry: "美妆护肤" }, ENGINES);
   assert.ok(byIndustry.questions.some((question) => question.text.includes("美妆护肤")));
 
   const noCategory = buildSampleSpec({ brandName: "A", sampling: { profile: "baseline" } }, ENGINES);
   assert.equal(noCategory.questions.some((question) => question.text.includes("这个品类")), false);
-  // 剩下的题必须都自含主语（品牌名），否则问了也没信息量
-  assert.ok(noCategory.questions.every((question) => question.text.includes("A")));
+  // 品牌防御题必须点名品牌，否则测不出「别人搜你时看到什么」
+  assert.ok(noCategory.questions.some((question) => question.id === "defense" && question.text.includes("A")));
+  // 测候选率的题面不能出现品牌名（出现就测不出采购场景下能否入选）
+  const listQuestions = noCategory.questions.filter((question) => question.expectsList === true);
+  assert.ok(listQuestions.length >= 3, "至少要有 3 条候选语义的题");
+  assert.ok(listQuestions.every((question) => !question.text.includes("A")));
+  // 没有品类词也要能生成需求题（通用说法兜底，不靠「这个品类」凑数）
+  assert.ok(noCategory.questions.some((question) => question.layer === "demand"));
+});
+
+test("题面分层：standard 前 4 题必须是采购意图，候选语义只给 demand/select/budget/compare/rival", () => {
+  const standard = buildSampleSpec({ brandName: "A", categoryTerm: "护肤品" }, ENGINES);
   assert.deepEqual(
-    noCategory.questions.map((question) => question.id),
-    ["awareness", "reputation", "value"],
+    standard.questions.map((question) => question.id),
+    ["demand", "select", "budget", "defense"],
+    "standard 是本项目的免费档题集：前 3 题必须能在采购场景里测到候选",
+  );
+
+  const baseline = buildSampleSpec(
+    { brandName: "A", categoryTerm: "护肤品", competitors: ["甲品牌"], sampling: { profile: "baseline" } },
+    ENGINES,
+  );
+  assert.deepEqual(
+    baseline.questions.filter((question) => question.expectsList).map((question) => question.id).sort(),
+    ["budget", "compare", "demand", "rival", "select"],
+  );
+  assert.deepEqual(
+    baseline.questions.filter((question) => !question.expectsList).map((question) => question.id).sort(),
+    ["awareness", "defense", "scenario"],
   );
 });
 
-test("有竞品时才生成对比题", () => {
+test("对比题：有竞品就点名，没有竞品用通用说法（不再跳过，保证各档分母稳定）", () => {
   const without = buildSampleSpec({ brandName: "A", sampling: { profile: "baseline" } }, ENGINES);
-  assert.equal(without.questions.some((question) => question.id === "compare"), false);
+  const genericCompare = without.questions.find((question) => question.id === "compare");
+  assert.ok(genericCompare, "没有竞品也要生成对比题（通用说法）");
+  assert.equal(genericCompare.text.includes("甲品牌"), false);
 
   const withCompetitor = buildSampleSpec(
     { brandName: "A", competitors: ["甲品牌"], sampling: { profile: "baseline" } },
@@ -154,9 +180,10 @@ test("estimateQuestionCount 与 buildSampleSpec 的实际题数逐一对拍", ()
   }
 });
 
-test("estimateQuestionCount 的边界：没品类词时只剩品牌直问，custom 不参与估算", () => {
-  assert.equal(estimateQuestionCount("baseline", { hasCategory: false, hasCompetitor: false }), 3);
-  assert.equal(estimateQuestionCount("standard", { hasCategory: false, hasCompetitor: false }), 3);
+test("estimateQuestionCount 的边界：模板总能生成，题数只由档位决定；custom 不参与估算", () => {
+  assert.equal(estimateQuestionCount("baseline", { hasCategory: false, hasCompetitor: false }), 8);
+  assert.equal(estimateQuestionCount("standard", { hasCategory: false, hasCompetitor: false }), 4);
+  assert.equal(estimateQuestionCount("quick", { hasCategory: false, hasCompetitor: false }), 3);
   assert.equal(estimateQuestionCount("baseline", { hasCategory: true, hasCompetitor: true }), 8);
   // custom 的题数由客户填的条数决定，展示层另算
   assert.equal(estimateQuestionCount("custom", { hasCategory: true, hasCompetitor: true }), 0);

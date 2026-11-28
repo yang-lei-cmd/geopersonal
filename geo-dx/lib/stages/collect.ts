@@ -80,6 +80,9 @@ export async function collect(
           engine: engine.id,
           question: question.text,
           round,
+          // 冗余落盘题面语义：报告与复算都靠它，不回头依赖「当前模板」
+          ...(question.layer ? { layer: question.layer } : {}),
+          ...(question.expectsList === undefined ? {} : { expectsList: question.expectsList }),
           // 闸口要的是「同一家引擎的 A 组 vs B 组」，而分组决定了 Jaccard 公不公平：
           // 按轮次奇偶（奇数轮全给 A）在 3 轮时会变成 A 8 条 / B 4 条，成员多的一组
           // 多带进一批「只有它见过」的内容，Jaccard 就被机械压低。

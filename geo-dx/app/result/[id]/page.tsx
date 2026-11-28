@@ -318,6 +318,14 @@ export default async function ResultPage({
           <div className="stat-sub">
             {report.mentionRate.n} 条有效回答 · {ci(report.mentionRate)}
           </div>
+          {report.candidate ? (
+            <p className="note" style={{ margin: "8px 0 0" }}>
+              <strong>候选命中率 {pct(report.candidate.rate.p)}</strong>
+              <span className="muted">
+                （客户在"要推荐/选型"这类提问里点到你的比例：{report.candidate.mentions} / {report.candidate.cells} 条）
+              </span>
+            </p>
+          ) : null}
           <ul className="plain">
             <li>
               一共问了 {report.sample.planned} 次，实际问成 {report.sample.executed} 次，其中有效回答 {report.sample.valid} 条
@@ -328,6 +336,11 @@ export default async function ResultPage({
             <li>
               {report.spec.questions.length} 题 × {report.spec.rounds} 轮 × {report.spec.engines.length} 家
             </li>
+            {report.questionSet ? (
+              <li className="muted">
+                题集 {report.questionSet.id} · 指纹 {report.questionSet.sha256.slice(0, 8)}（复测须同指纹）
+              </li>
+            ) : null}
           </ul>
         </div>
 

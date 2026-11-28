@@ -8,6 +8,7 @@
 // 失败一律落成 job.error（code + message），不抛到上层：API 只负责返回作业 id，
 // 报错必须能在结果页看到，而不是消失在服务端日志里。
 // ============================================================
+import crypto from "node:crypto";
 import { writeArtifacts } from "./artifacts";
 import { pushJob } from "./persist";
 import { resolveEngine } from "./engines";
@@ -21,9 +22,30 @@ import type {
   DiagnosisReport,
   DiagnosisRequest,
   Evidence,
+  QuestionSetFingerprint,
   SampleCell,
+  SampleSpec,
 } from "./types";
 import { ENGINE_IDS, REPORT_LIMITS } from "./types";
+
+/**
+ * 题集指纹：题面文本排序后拼 sha256。
+ *
+ * 用途：复测必须复用同一 hash；客户拿报告首屏的前 8 位就能核对"这次和上次问的是不是同一批问题"。
+ * 改题不换 hash = 基线被偷换，所以指纹只由题面文本决定，不受轮次/引擎数影响。
+ */
+function buildQuestionSetFingerprint(spec: SampleSpec): QuestionSetFingerprint {
+  const texts = spec.questions
+    .map((question) => question.text)
+    .slice()
+    .sort()
+    .join("\n");
+  return {
+    id: `${spec.profile}-v2`,
+    version: 2,
+    sha256: crypto.createHash("sha256").update(texts).digest("hex"),
+  };
+}
 
 /** 一次诊断的整体预算：超过就中止，避免作业挂在 running 一整天 */
 export const RUN_BUDGET_MS = 10 * 60 * 1000;
@@ -151,6 +173,8 @@ export async function runJob(jobId: string): Promise<void> {
       spec,
       sample: stats.tally,
       mentionRate: stats.mentionRate,
+      candidate: stats.candidate,
+      questionSet: buildQuestionSetFingerprint(spec),
       byEngine: stats.byEngine,
       citationDomains: stats.citationDomains,
       citationDomainMeta: stats.citationDomainMeta,

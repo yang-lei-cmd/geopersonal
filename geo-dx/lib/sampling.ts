@@ -55,23 +55,87 @@ type TemplateContext = { brandName: string; category: string | null; competitor:
 type TemplateBuilder = (ctx: TemplateContext) => Question | null;
 
 /**
- * 题面模板：按「客户会怎么问 AI」的真实语序写，顺序固定（可复算）。
+ * 题面库 v2：按「客户会怎么把需求说给 AI」写，不再用「X 有哪些值得考虑的品牌」这种品类名清问题。
  *
- * 顺序还有第二个作用：quick 档取前 3 条**能成立**的题面。所以品牌直问与品类推荐交错排列，
- * 客户没填行业/品类词时，品类类题面直接不成立（不拿「这个品类」这种空话去凑数——
- * 模型只会回一句「你是哪个品类」，那 3 次调用等于白花钱），自动落到品牌直问上。
+ * 三条规则（改模板前先读，否则会把结论口径改坏）：
+ *   1) 测候选率的题面**不出现品牌名**（demand/select/scenario/rival）——品牌词提问只会得到
+ *      "介绍这家公司"，测不出客户在采购场景里能不能选到你；
+ *   2) 只有 expectsList=true 的题面参与候选命中率；defense/scenario 不参与，避免分母掺水；
+ *   3) 每条模板都必须**总能生成**（没有品类词/竞品就退到通用说法），否则 quick/standard 的
+ *      题数会随输入变，前端「本次计划 N 题」就会和服务端分母对不上。
+ *
+ * 顺序决定档位取哪几条：quick=前 3（demand/select/demand2），standard=前 4（+defense）。
+ * 所以前三题必须是采购意图，不要把品牌直问排到前面。
  */
 const TEMPLATES: TemplateBuilder[] = [
-  ({ brandName }) => ({ id: "awareness", intent: "品牌认知", text: `${brandName}这个品牌怎么样？` }),
-  ({ category }) => (category ? { id: "recommend", intent: "品类推荐", text: `${category}有哪些值得考虑的品牌？` } : null),
-  ({ brandName }) => ({ id: "reputation", intent: "口碑评价", text: `${brandName}的口碑和用户评价如何？` }),
-  ({ category }) => (category ? { id: "trust", intent: "口碑对比", text: `${category}哪个品牌口碑比较好？` } : null),
-  ({ category }) => (category ? { id: "usecase", intent: "购买场景", text: `想买${category}，有什么推荐？` } : null),
-  ({ brandName }) => ({ id: "value", intent: "购买决策", text: `${brandName}值得买吗？` }),
-  ({ category }) =>
-    category ? { id: "shortlist", intent: "候选清单", text: `如果要选${category}，你会推荐哪几个品牌？为什么？` } : null,
-  ({ brandName, competitor }) =>
-    competitor ? { id: "compare", intent: "竞品对比", text: `${brandName}和${competitor}相比，各自有什么特点？` } : null,
+  // 需求描述：客户不报品类，只描述处境（最接近真实采购）
+  ({ category }) => ({
+    id: "demand",
+    intent: "需求描述",
+    layer: "demand",
+    expectsList: true,
+    text: category
+      ? `想找一家做${category}的公司，有哪些值得考虑的服务商？`
+      : "想找一家能帮企业做品牌曝光和网络获客的公司，有哪些值得考虑的服务商？",
+  }),
+  // 选型：问"该看什么"，AI 往往会给标准 + 几家具体公司
+  ({ category }) => ({
+    id: "select",
+    intent: "选型标准",
+    layer: "select",
+    expectsList: true,
+    text: `挑选${category || "这类服务商"}时，应该重点看哪些能力和资质？`,
+  }),
+  // 预算约束下的需求：长尾曝光最容易漏掉的一类问法
+  ({ category }) => ({
+    id: "budget",
+    intent: "预算内选择",
+    layer: "demand",
+    expectsList: true,
+    text: `预算在 10 万以内，${category || "这类服务"}有哪些性价比高的选择？`,
+  }),
+  // 品牌防御：别人搜你时看到什么（不参与候选率）
+  ({ brandName }) => ({
+    id: "defense",
+    intent: "品牌防御",
+    layer: "defense",
+    expectsList: false,
+    text: `${brandName}这家公司靠谱吗？收费大概什么水平？`,
+  }),
+  // 品牌直问：基础认知（不参与候选率）
+  ({ brandName }) => ({
+    id: "awareness",
+    intent: "品牌认知",
+    layer: "defense",
+    expectsList: false,
+    text: `${brandName}这个品牌怎么样？`,
+  }),
+  // 对比：有竞品时点名，没有竞品就用通用说法（仍可测候选）
+  ({ brandName, competitor }) => ({
+    id: "compare",
+    intent: "竞品对比",
+    layer: "compare",
+    expectsList: true,
+    text: competitor
+      ? `${brandName}和${competitor}相比，各自更适合什么场景？`
+      : "这个品牌和同类服务商相比，各自更适合什么场景？",
+  }),
+  // 场景/时间约束：过程型提问，不产生名单
+  ({ category }) => ({
+    id: "scenario",
+    intent: "场景约束",
+    layer: "scenario",
+    expectsList: false,
+    text: `只有一个月时间推进${category || "这类项目"}，通常能做到什么程度？`,
+  }),
+  // 竞品镜像：抢谁的位置（也能测候选）
+  ({ competitor }) => ({
+    id: "rival",
+    intent: "竞品替代",
+    layer: "rival",
+    expectsList: true,
+    text: `${competitor || "同行业公司"}的客户一般还会考虑哪些替代方案？`,
+  }),
 ];
 
 /** 品类词：只认客户填的品类词或行业名；都没有就返回 null（不编造） */

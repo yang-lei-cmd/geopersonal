@@ -120,11 +120,22 @@ export default function PrintReportSheet({
           提及率 <strong>{pct(report.mentionRate.p)}</strong>（n = {report.mentionRate.n} 条有效回答 ·{" "}
           {ciText(report.mentionRate)}）
         </p>
+        {report.candidate ? (
+          <p>
+            候选命中率 <strong>{pct(report.candidate.rate.p)}</strong>（在"要推荐/选型"类提问里被点到：{" "}
+            {report.candidate.mentions} / {report.candidate.cells} 条）
+          </p>
+        ) : null}
         <ul className="print-list">
           <li>模式：标准模式</li>
           <li>
             有效回答 {report.sample.valid} 条，其中提到你 {report.sample.mentioned} 条
           </li>
+          {report.questionSet ? (
+            <li>
+              题集 {report.questionSet.id} · 指纹 {report.questionSet.sha256.slice(0, 8)}（复测须同指纹）
+            </li>
+          ) : null}
         </ul>
       </section>
 
