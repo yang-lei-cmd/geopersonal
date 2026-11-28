@@ -1251,9 +1251,15 @@ export default function StartPage(): React.ReactElement {
                 </button>
               )}
               {step < 4 ? (
-                <button type="button" onClick={goNext} disabled={!advanceOk || enginesBlocked || configLoading}>
-                  下一步
-                </button>
+                // 免费档第 3 步就是邮箱校验：验证通过前不给「下一步」，
+                // 否则「发送验证码」和「下一步」并排出现，客户会误点（线上反馈过）。
+                freeMode && step === 3 && !emailVerified ? (
+                  <span className="muted">先完成邮箱验证，再进入下一步</span>
+                ) : (
+                  <button type="button" onClick={goNext} disabled={!advanceOk || enginesBlocked || configLoading}>
+                    下一步
+                  </button>
+                )
               ) : (
                 <button type="button" onClick={() => void submit()} disabled={!advanceOk || enginesBlocked || busy || emailBlocked}>
                   {busy ? "提交中…" : freeMode ? "开始免费诊断" : "开始诊断"}

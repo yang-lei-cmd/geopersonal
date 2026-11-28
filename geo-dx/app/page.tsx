@@ -445,13 +445,19 @@ export default function HomePage(): React.ReactElement {
               }
               void submit();
             }}
-            disabled={!canSubmit({
-              busy,
-              brandName,
-              readyEngines: engines?.ready ?? 0,
-              jobId,
-              jobStatus: status?.status ?? null,
-            })}
+            // 免费模式这个按钮只是「进入填写页」的入口：不校验首页字段（首页已经没有表单了），
+            // 否则按钮永远是禁用态、客户只能去点右上角的入口（线上反馈）。
+            disabled={
+              free?.freeMode
+                ? busy
+                : !canSubmit({
+                    busy,
+                    brandName,
+                    readyEngines: engines?.ready ?? 0,
+                    jobId,
+                    jobStatus: status?.status ?? null,
+                  })
+            }
           >
             {status?.status === "failed"
               ? "重新诊断"
