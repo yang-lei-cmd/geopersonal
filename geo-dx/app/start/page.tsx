@@ -73,9 +73,9 @@ interface StatusData {
 }
 
 const PROFILE_LABEL: Record<IntakeProfile, string> = {
-  quick: "快速（3 个问题，每个问 1 遍）",
-  standard: "标准（4 个问题，每个问 2 遍）",
-  baseline: "基线（最多 8 个问题，每个问 3 遍）",
+  quick: "快速模式",
+  standard: "标准模式",
+  baseline: "完整模式",
 };
 
 const STAGE_LABEL: Record<string, string> = {
@@ -853,7 +853,7 @@ export default function StartPage(): React.ReactElement {
   const summaryCategory = draft.categoryTerm.trim() || suggestedTerm;
   const summaryCompetitors = draft.competitors.map((item) => item.trim()).filter(Boolean);
   const summaryProfile = freeMode
-    ? "免费版（最多 4 个问题，每个问 2 遍）"
+    ? "标准模式"
     : customQuestions.length > 0
       ? `自定义 ${customQuestions.length} 条题面`
       : PROFILE_LABEL[draft.profile];

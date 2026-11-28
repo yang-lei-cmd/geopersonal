@@ -294,7 +294,18 @@ export function buildSampleSpec(req: DiagnosisRequest, engines: readonly EngineI
   };
 }
 
-/** 人工可读的计划摘要（报告头部与日志用） */
+/**
+ * 人工可读的计划摘要（阶段备注/日志用）。
+ *
+ * 只给模式名，不给「N 题 × M 轮 × K 家 = 调用数」——那是我们的成本账，
+ * 印在客户面前等于把"按调用计费"写进产品（客户投诉过一次，别再改回去）。
+ */
 export function describeSpec(spec: SampleSpec): string {
-  return `${spec.profile} · ${spec.questions.length} 题 × ${spec.rounds} 轮 × ${spec.engines.length} 家 = ${spec.plannedCalls} 次调用`;
+  const label: Record<SampleSpec["profile"], string> = {
+    quick: "快速模式",
+    standard: "标准模式",
+    baseline: "完整模式",
+    custom: "自定义题面",
+  };
+  return label[spec.profile];
 }

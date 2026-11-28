@@ -239,15 +239,20 @@ export default function HomePage(): React.ReactElement {
       {free?.freeMode && (
         <div className="card">
           <div className="card-head">
-            <h2>免费诊断</h2>
+            <h2>免费体检</h2>
             <span className="pill pill--ok">免费体验</span>
           </div>
           <p className="muted" style={{ margin: "0 0 8px", fontSize: 13.5 }}>
-            每次 4 个问题、每个问题问 2 遍，约 1–3 分钟出报告。
+            点下面的按钮进入填写页，三步出报告，全程不需要留联系方式。
           </p>
-          <p className="note">
+          <ol className="plain" style={{ margin: "0 0 6px 18px" }}>
+            <li>填品牌名（可加别称、竞品，选填）</li>
+            <li>做一次邮箱校验（一份报告只校验一次）</li>
+            <li>等 1–3 分钟，直接看报告、下 PDF</li>
+          </ol>
+          <p className="note" style={{ marginBottom: 0 }}>
+            不需要在首页先填一遍——所有信息都在下一步填一次即可。
             报告保留 <strong>{free.reportTtlDays} 天</strong>后自动删除。
-            <strong>查看和下载报告都不需要留联系方式</strong>——留资放在报告最后，是可选项。
           </p>
         </div>
       )}
@@ -284,8 +289,11 @@ export default function HomePage(): React.ReactElement {
         )}
       </div>
 
-      <div className="card">
-        <h2>诊断对象</h2>
+      {/* 免费体检的字段统一在 /start 里填一次：首页再放一套同样的表单，
+          客户会以为要填两遍（线上反馈），而且两边校验规则容易漂。 */}
+      {!free?.freeMode && (
+        <div className="card">
+          <h2>诊断对象</h2>
         <div className="field">
           <label htmlFor="brand">品牌名</label>
           <input
@@ -362,24 +370,12 @@ export default function HomePage(): React.ReactElement {
           <span className="hint">竞品与主品牌用同一批回答、同一套判定规则，公平比较。</span>
         </div>
       </div>
+      )}
 
+      {!free?.freeMode && (
       <div className="card">
         {/* 「口径」是我们的内部术语；客户只需要知道「怎么测的、要多久」 */}
         <h2>检测方式</h2>
-        {free?.freeMode ? (
-          <>
-            <p className="muted" style={{ margin: "0 0 10px" }}>
-              固定 <strong>2 轮</strong>、最多 <strong>4 题</strong>，由 {engines?.ready ?? 0} 家 AI 参与。
-              问题按客户会问的原话设计，不含「请推荐某某」这类引导词——否则测的是提问技巧，不是真实可见度。
-            </p>
-            <p className="note">
-              本次共 <strong>{planned.count}</strong> 题 × <strong>2</strong> 轮 ×{" "}
-              <strong>{engines?.ready ?? 0}</strong> 家 = <strong>{planned.callCount}</strong> 条回答
-              （约 1–3 分钟）。
-            </p>
-          </>
-        ) : (
-          <>
         <div className="row">
           <div className="field">
             <label htmlFor="profile">档位</label>
@@ -427,8 +423,8 @@ export default function HomePage(): React.ReactElement {
           我们会问 <strong>{planned.count}</strong> 个问题，每个问题问 <strong>{rounds}</strong> 遍，
           约 1–4 分钟出结果。
         </p>
-          </>
-        )}
+      </div>
+      )}
 
         {errors.length > 0 && (
           <ul className="err">
@@ -473,7 +469,6 @@ export default function HomePage(): React.ReactElement {
           {/* 内部 runId 不给客户看：客户需要的是一个能给客服报的短号 */}
           {jobId && <span className="muted">报告号 {jobId.slice(-6)}</span>}
         </div>
-      </div>
 
       {status && (
         <div className="card">

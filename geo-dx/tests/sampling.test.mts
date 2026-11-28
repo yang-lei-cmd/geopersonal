@@ -144,9 +144,10 @@ test("题面全是空白行时不报错，按该档位默认题面回落", () =>
   assert.ok(spec.questions.every((q) => q.text.trim().length > 0));
 });
 
-test("describeSpec 给出人可读的计划摘要", () => {
+test("describeSpec 只给模式名，不暴露调用量（成本口径）", () => {
   const spec = buildSampleSpec({ brandName: "A", categoryTerm: "护肤品" }, ENGINES);
-  assert.match(describeSpec(spec), /standard · 4 题 × 2 轮 × 2 家 = 16 次调用/);
+  assert.equal(describeSpec(spec), "标准模式");
+  assert.equal(/次调用|题 ×|轮 ×/.test(describeSpec(spec)), false);
 });
 
 // ---------------- 前端「本次计划 N 题」必须与服务端分母同口径 ----------------

@@ -193,9 +193,6 @@ export default function DownloadReportButton({
         >
           {busy ? "准备中…" : "下载 PDF"}
         </button>
-        <span className="muted" style={{ fontSize: 12 }}>
-          打印对话框里选「另存为 PDF」，并把「页眉和页脚」关掉
-        </span>
       </span>
       {error ? (
         <span className="err" role="alert">
