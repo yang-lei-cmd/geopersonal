@@ -11,7 +11,7 @@
 // ============================================================
 import fs from "node:fs";
 import path from "node:path";
-import { fetchEmailUsed, fetchVerifiedEmails, pushVerifiedEmail as pushVerifiedEmailRemote } from "./persist";
+import { fetchEmailBound, fetchEmailUsed, fetchVerifiedEmails, pushVerifiedEmail as pushVerifiedEmailRemote } from "./persist";
 
 const DATA_DIR = process.env.GEO_DATA_DIR?.trim() || path.join(process.cwd(), "data");
 const VERIFIED_FILE = path.join(DATA_DIR, "verified-emails.json");
@@ -223,10 +223,30 @@ export async function listCloudVerifiedEmails(limit = 200): Promise<VerifiedEmai
 }
 
 /**
- * 该邮箱是否已经用掉免费体检（本地记录里已有 jobId 即算用过）。
- * 只查本地——云端判定在 isEmailUsedForFree 里合并。
+ * 该邮箱是否已经用掉免费体检。
+ *
+ * 口径：**校验通过即算用掉**（不看有没有提交作业）——同一邮箱反复校验就是在反复拿免费额度。
+ * jobId 只用于后台展示「是否已提交体检」，不再参与判定。
  */
 export function isEmailUsedLocally(emailRaw: string): boolean {
+  const email = normalizeEmailInput(emailRaw);
+  if (!email) return false;
+  return readAll().some((record) => normalizeEmailInput(record.email) === email);
+}
+
+/**
+ * 「同一邮箱只能免费体检一次」的统一判定（**校验侧**）：只要校验过就算用掉。
+ * 返回 null 表示云端不可用（调用方应按「不确定」处理，别放行）。
+ */
+export async function isEmailUsedForFree(emailRaw: string): Promise<boolean | null> {
+  const email = normalizeEmailInput(emailRaw);
+  if (!email) return false;
+  if (isEmailUsedLocally(email)) return true;
+  return fetchEmailUsed(email);
+}
+
+/** 该邮箱是否已经绑定过作业（本地）。提交侧用它，避免把「刚校验完的自己」挡在外面。 */
+export function isEmailBoundLocally(emailRaw: string): boolean {
   const email = normalizeEmailInput(emailRaw);
   if (!email) return false;
   return readAll().some(
@@ -235,14 +255,14 @@ export function isEmailUsedLocally(emailRaw: string): boolean {
 }
 
 /**
- * 「同一邮箱只能免费体检一次」的统一判定：本地已用 → 已用；本地没用再问云端。
- * 返回 null 表示云端不可用（调用方应按「不确定」处理，别放行）。
+ * 「同一邮箱只能免费体检一次」的提交侧判定：已绑定作业才算用掉。
+ * 云端不可用返回 null（不放行；否则断网就能无限刷）。
  */
-export async function isEmailUsedForFree(emailRaw: string): Promise<boolean | null> {
+export async function isEmailBoundForFree(emailRaw: string): Promise<boolean | null> {
   const email = normalizeEmailInput(emailRaw);
   if (!email) return false;
-  if (isEmailUsedLocally(email)) return true;
-  return fetchEmailUsed(email);
+  if (isEmailBoundLocally(email)) return true;
+  return fetchEmailBound(email);
 }
 
 /**

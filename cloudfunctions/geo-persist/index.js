@@ -93,6 +93,29 @@ function safeJson(text) {
   }
 }
 
+/**
+ * 把 rpc 的返回稳定地折成 boolean。
+ *
+ * 踩过的坑：`Boolean(parsedOut)` 在 rpc 返回单行对象 `{ geo_dx_email_used: false }` 时
+ * 恒为 true（对象永远 truthy），结果「所有邮箱都显示已用过」。必须按 key 取，取不到再看值。
+ */
+function boolOf(raw, keys) {
+  let value = raw;
+  if (typeof value === "string") value = safeJson(value);
+  if (Array.isArray(value)) value = value[0];
+  if (typeof value === "boolean") return value;
+  if (value && typeof value === "object") {
+    for (const key of keys) {
+      if (typeof value[key] === "boolean") return value[key];
+    }
+    const firstBoolean = Object.keys(value)
+      .map((key) => value[key])
+      .find((item) => typeof item === "boolean");
+    if (typeof firstBoolean === "boolean") return firstBoolean;
+  }
+  return false;
+}
+
 exports.main = async (event) => {
   try {
     return await handle(event);
@@ -298,6 +321,22 @@ async function handle(event) {
       });
     }
 
+    // 同一邮箱是否已经绑定过作业（= 真的用掉了一次免费体检；提交侧用）
+    if (String(query.kind || "") === "email_bound") {
+      const email = String(query.email || "").trim().toLowerCase();
+      if (!email || email.length > 254 || email.indexOf("@") < 0) {
+        return json(400, { ok: false, error: "invalid email" });
+      }
+      const out = await app().rdb().rpc("geo_dx_email_bound", { p_email: email });
+      if (out && out.error) {
+        return json(500, { ok: false, error: String(out.error.message || out.error).slice(0, 300) });
+      }
+      const raw = out && out.data !== undefined ? out.data : out;
+      const parsedOut = typeof raw === "string" ? safeJson(raw) : raw;
+      const bound = boolOf(parsedOut, ["geo_dx_email_bound", "bound"]);
+      return json(200, { ok: true, email, bound });
+    }
+
     // 同一邮箱是否已经用掉免费体检（job_id 已绑定 = 真的提交过）
     if (String(query.kind || "") === "email_used") {
       const email = String(query.email || "").trim().toLowerCase();
@@ -310,7 +349,7 @@ async function handle(event) {
       }
       const raw = out && out.data !== undefined ? out.data : out;
       const parsedOut = typeof raw === "string" ? safeJson(raw) : raw;
-      const used = Array.isArray(parsedOut) ? Boolean(parsedOut[0] && parsedOut[0].geo_dx_email_used) : Boolean(parsedOut);
+      const used = boolOf(parsedOut, ["geo_dx_email_used", "used"]);
       return json(200, { ok: true, email, used });
     }
 

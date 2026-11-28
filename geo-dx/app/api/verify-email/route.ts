@@ -14,7 +14,7 @@
 import { NextResponse } from "next/server";
 import { verifyEmailForFreeCheck } from "@/lib/email-verify";
 import { clientIp, hit, peek } from "@/lib/rate-limit";
-import { maskEmail as maskVerifiedEmail, pushVerifiedEmail, recordVerifiedEmail } from "@/lib/verified-emails";
+import { maskEmail as maskVerifiedEmail, isEmailUsedForFree, pushVerifiedEmail, recordVerifiedEmail } from "@/lib/verified-emails";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -81,7 +81,22 @@ export async function POST(request: Request): Promise<NextResponse> {
     return fail(result.code, result.message, statusFor(result.code));
   }
 
+  // 「校验过就算用掉」：先判这个邮箱是否已经校验过；已用直接 409，且不再落新记录。
+  // 云端不可用时不放行——否则断网就能靠反复校验无限拿免费额度。
+  const alreadyUsed = await isEmailUsedForFree(result.email);
+  if (alreadyUsed === null) {
+    return fail("EMAIL_USED_UNKNOWN", "暂时无法确认该邮箱的使用状态，请稍后重试。", 503);
+  }
+  if (alreadyUsed) {
+    return fail(
+      "EMAIL_ALREADY_USED",
+      "这个邮箱已经用掉过一次免费体检了。想再测可以换个邮箱，或联系我们开通正式诊断。",
+      409,
+    );
+  }
+
   // 校验通过即落一条记录（后台要看到「谁校验了邮箱」，即使他没提交体检）。
+  // 这条记录本身就是「已用」的凭据：下次同一邮箱来校验会被上面的判断挡住。
   // 记录失败不阻断校验：写盘抖动不该让用户白填一遍邮箱；提交体检时还会再绑一次。
   try {
     const record = recordVerifiedEmail({ email: result.email, ip: clientIp(request.headers) });

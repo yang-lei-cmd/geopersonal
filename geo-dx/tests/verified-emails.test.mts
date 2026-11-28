@@ -20,6 +20,7 @@ const {
   markVerifiedEmailSubmitted,
   maskEmail,
   isEmailUsedLocally,
+  isEmailBoundLocally,
   bindEmailToJob,
 } = await import(
   "../lib/verified-emails.ts"
@@ -89,14 +90,16 @@ test("提交体检后能补上 jobId；找不到时静默", () => {
   assert.equal(listVerifiedEmails().length, before);
 });
 
-test("同一邮箱只能免费体检一次：绑定前不算用过，绑定后算，且大小写归一", async () => {
+test("校验过就算用掉；绑定作业只是补 jobId（两个判定必须分开）", async () => {
   const email = "Once@X.com";
-  const record = recordVerifiedEmail({ email });
+  assert.equal(isEmailUsedLocally(email), false, "还没校验过");
 
-  assert.equal(isEmailUsedLocally(email), false, "只有校验记录、还没绑定作业时不算用过");
+  const record = recordVerifiedEmail({ email });
+  assert.equal(isEmailUsedLocally(email), true, "校验通过即算用掉免费体检");
+  assert.equal(isEmailBoundLocally(email), false, "还没提交体检，不算已绑定作业");
 
   await bindEmailToJob(email, "dx_20261128000000_once01");
-  assert.equal(isEmailUsedLocally(email), true, "绑定 jobId 后应判定为已用");
+  assert.equal(isEmailBoundLocally(email), true, "提交后绑定作业");
   assert.equal(
     listVerifiedEmails().find((row) => row.id === record.id)?.jobId,
     "dx_20261128000000_once01",
@@ -105,6 +108,7 @@ test("同一邮箱只能免费体检一次：绑定前不算用过，绑定后�
 
   // 大小写 / 首尾空格都要归一，否则 'ONCE@X.COM' 就能再白嫖一次
   assert.equal(isEmailUsedLocally("  once@x.com "), true);
+  assert.equal(isEmailBoundLocally("  once@x.com "), true);
 });
 
 test("超过上限时丢最旧的（上限可注入）", () => {

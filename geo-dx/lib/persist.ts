@@ -479,7 +479,8 @@ export async function fetchVerifiedEmails(limit = 200): Promise<PersistedVerifie
  * 返回 null 表示云端不可用——调用方不能把它当成「没用过」，否则断网时人人都能刷第二次。
  */
 export async function fetchEmailUsed(email: string): Promise<boolean | null> {
-  if (!persistEnabled()) return null;
+  // 未配置持久化 = 单机部署，本地记录就是全部事实：不能返回 null（那会被当成「云端未知」而拒放行）
+  if (!persistEnabled()) return false;
   const normalized = typeof email === "string" ? email.trim().toLowerCase() : "";
   if (!normalized || normalized.indexOf("@") < 0) return false;
   try {
@@ -498,6 +499,34 @@ export async function fetchEmailUsed(email: string): Promise<boolean | null> {
     return null;
   }
 }
+
+/**
+ * 云端判定「这个邮箱是否已经绑定过作业」（= 真的用掉过一次免费体检）。
+ * 与 fetchEmailUsed 的区别：后者只要校验过就算用掉（用于拦截二次校验）；
+ * 提交侧必须用这个，否则刚校验完的正常用户会被自己那条校验记录挡住。
+ */
+export async function fetchEmailBound(email: string): Promise<boolean | null> {
+  // 同上：未配置持久化时以本地为准，返回 false 而不是 null
+  if (!persistEnabled()) return false;
+  const normalized = typeof email === "string" ? email.trim().toLowerCase() : "";
+  if (!normalized || normalized.indexOf("@") < 0) return false;
+  try {
+    assertInfraEgressAllowed(PERSIST_URL, "持久化中转（邮箱是否已绑定作业）");
+    const res = await fetch(`${PERSIST_URL}?kind=email_bound&email=${encodeURIComponent(normalized)}`, {
+      headers: { "x-persist-token": PERSIST_TOKEN },
+      signal: AbortSignal.timeout(TIMEOUT_MS),
+      redirect: "manual",
+      cache: "no-store",
+    });
+    if (!res.ok) return null;
+    const body = (await res.json().catch(() => null)) as { bound?: unknown } | null;
+    if (typeof body?.bound !== "boolean") return null;
+    return body.bound;
+  } catch {
+    return null;
+  }
+}
+
 // 容器重建后本地列表是空的，但云端还有记录：/history 与 /admin 需要合并。
 // 清理同理——「30 天删除」必须对云端也成立，否则这句承诺只对本地成立。
 

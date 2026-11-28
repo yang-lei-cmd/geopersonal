@@ -16,7 +16,7 @@ import { sweepNow } from "@/lib/ttl";
 import { submitDiagnosis } from "@/lib/pipeline";
 import { clientIp, hit, peek } from "@/lib/rate-limit";
 import { validateSubmission } from "@/lib/submission";
-import { bindEmailToJob, isEmailUsedForFree } from "@/lib/verified-emails";
+import { bindEmailToJob, isEmailBoundForFree } from "@/lib/verified-emails";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 600;
@@ -73,9 +73,9 @@ export async function POST(request: Request): Promise<NextResponse> {
       );
     }
 
-    // 同一邮箱只能免费体检一次：本地已用 → 直接拒；本地没用再问云端。
-    // 云端不可用时**不放行**——否则断网就是无限次免费体检的口子。
-    const used = await isEmailUsedForFree(verifiedEmail);
+    // 同一邮箱只能免费体检一次。提交侧只认「已绑定作业」：
+    // 「校验过就算用掉」是校验侧的规则，用它挡提交会把刚校验完的自己挡在外面。
+    const used = await isEmailBoundForFree(verifiedEmail);
     if (used === null) {
       return NextResponse.json(
         { error: "暂时无法确认该邮箱的使用状态，请稍后重试。", code: "EMAIL_USED_UNKNOWN" },

@@ -6,6 +6,13 @@
 // 令牌部分要证明四种失效场景：改一位 hmac、改 exp、换邮箱、过期（过期用 ttl=-1 造）。
 import test from "node:test";
 import assert from "node:assert/strict";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+
+// 校验记录会落到 data/ 目录：测试必须隔离，否则会在仓库里写 verified-emails.json，
+// 而且上一轮跑剩的记录会让「校验过就算用掉」在下一轮直接 409。
+process.env.GEO_DATA_DIR = fs.mkdtempSync(path.join(os.tmpdir(), "dx-verify-"));
 
 // strict 开关在**调用时**读环境（不是 import 时），但为了不受外部环境干扰，先清干净
 delete process.env.GEO_VERIFY_STRICT;
@@ -292,19 +299,19 @@ test("POST /api/verify-email：同 IP 超过 10 次/10 分钟 → 429 RATE_LIMIT
     resetLimits();
     const { POST } = await import("../app/api/verify-email/route");
     const ip = { "x-real-ip": "10.20.30.99" };
-    const make = (): Request =>
+    const make = (index: number): Request =>
       new Request("http://localhost/api/verify-email", {
         method: "POST",
         headers: { ...ip, "content-type": "application/json" },
-        body: JSON.stringify({ email: "visitor@corp.example.cn" }),
+        body: JSON.stringify({ email: `visitor${index}@corp.example.cn` }),
       });
 
     for (let i = 0; i < 10; i += 1) {
-      const res = await POST(make());
+      const res = await POST(make(i));
       assert.equal(res.status, 200, `第 ${i + 1} 次应放行`);
     }
 
-    const blocked = await POST(make());
+    const blocked = await POST(make(10));
     assert.equal(blocked.status, 429);
     assert.equal(((await blocked.json()) as { code: string }).code, "RATE_LIMITED");
     assert.ok(Number(blocked.headers.get("retry-after")) > 0, "要告诉前端多久后重试");
