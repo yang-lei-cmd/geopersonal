@@ -397,6 +397,149 @@ export default function StartPage(): React.ReactElement {
       : 0;
   const plannedCalls = questionCount * roundsForPlan * ready;
 
+  /**
+   * 邮箱校验块：第 3 步与第 4 步都要出现。
+   * 线上事故：提交按钮在第 4 步，而这块只在第 3 步渲染——用户在第 4 步点「开始免费诊断」
+   * 只会看到「先完成邮箱校验」，却找不到输入框。
+   */
+  function renderEmailVerify() {
+    return (
+                    <div className="field">
+                      <label htmlFor={emailCodeStep ? "verify-email-code" : "verify-email"}>邮箱校验</label>
+                      <span className="hint" id="verify-email-hint">
+                        免费体检前先确认这个邮箱能收信：我们会发一封含 {CODE_LENGTH} 位验证码的邮件，{" "}
+                        {CODE_TTL_MINUTES} 分钟内有效（QQ/163/Gmail 都可以用）。
+                      </span>
+                      {emailVerified ? (
+                        <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 8 }}>
+                          <span className="note note--ok" style={{ margin: 0 }}>
+                            已校验：{maskEmail(emailVerify.email)}
+                          </span>
+                          <button
+                            type="button"
+                            className="btn-ghost"
+                            style={{ padding: "6px 12px" }}
+                            onClick={resetEmailVerify}
+                          >
+                            换一个
+                          </button>
+                        </div>
+                      ) : emailCodeStep ? (
+                        <>
+                          <p className="note" style={{ margin: 0 }}>
+                            验证码已发到 {maskEmail(emailVerify.email)}，{emailVerify.ttlMinutes} 分钟内有效。
+                          </p>
+                          <div style={{ display: "flex", flexWrap: "wrap", gap: 8 }}>
+                            <input
+                              id="verify-email-code"
+                              type="text"
+                              inputMode="numeric"
+                              autoComplete="one-time-code"
+                              value={emailVerify.code}
+                              maxLength={CODE_LENGTH}
+                              placeholder={`${CODE_LENGTH} 位数字`}
+                              aria-label="邮箱验证码"
+                              aria-describedby="verify-email-hint"
+                              disabled={emailSending || emailVerify.status === "confirming"}
+                              style={{ flex: "1 1 140px", minWidth: 0, letterSpacing: "0.3em" }}
+                              onChange={(event) => {
+                                // 只留数字：粘贴「验证码 123456」也能直接用
+                                const digits = event.target.value.replace(/\D/g, "").slice(0, CODE_LENGTH);
+                                setEmailVerify((prev) => ({ ...prev, code: digits, message: null }));
+                              }}
+                              onKeyDown={(event) => {
+                                if (event.key === "Enter") {
+                                  event.preventDefault();
+                                  void confirmCode();
+                                }
+                              }}
+                            />
+                            <button
+                              type="button"
+                              className="btn-ghost"
+                              style={{ padding: "6px 12px", whiteSpace: "nowrap" }}
+                              onClick={() => void confirmCode()}
+                              disabled={
+                                emailSending ||
+                                emailVerify.status === "confirming" ||
+                                emailVerify.code.length !== CODE_LENGTH
+                              }
+                            >
+                              {emailVerify.status === "confirming" ? "确认中…" : "确认"}
+                            </button>
+                            <button
+                              type="button"
+                              className="btn-ghost"
+                              style={{ padding: "6px 12px", whiteSpace: "nowrap" }}
+                              onClick={() => void sendCode()}
+                              disabled={emailSending || emailVerify.status === "confirming" || resendLeft > 0}
+                            >
+                              {emailSending
+                                ? "发送中…"
+                                : resendLeft > 0
+                                  ? `重新发送（${resendLeft}s）`
+                                  : "重新发送"}
+                            </button>
+                            <button
+                              type="button"
+                              className="btn-ghost"
+                              style={{ padding: "6px 12px", whiteSpace: "nowrap" }}
+                              onClick={resetEmailVerify}
+                              disabled={emailSending || emailVerify.status === "confirming"}
+                            >
+                              换个邮箱
+                            </button>
+                          </div>
+                        </>
+                      ) : (
+                        <div style={{ display: "flex", flexWrap: "wrap", gap: 8 }}>
+                          <input
+                            id="verify-email"
+                            type="email"
+                            value={emailInput}
+                            maxLength={254}
+                            placeholder="you@company.com"
+                            autoComplete="email"
+                            aria-describedby="verify-email-hint"
+                            disabled={emailVerify.status === "sending"}
+                            style={{ flex: "1 1 220px", minWidth: 0 }}
+                            onChange={(event) => {
+                              setEmailInput(event.target.value);
+                              // 改了邮箱就把上一次的报错收掉，别让旧红字跟着新输入
+                              if (emailVerify.status === "error") setEmailVerify(EMPTY_EMAIL_VERIFY);
+                            }}
+                            onKeyDown={(event) => {
+                              if (event.key === "Enter") {
+                                event.preventDefault();
+                                void sendCode();
+                              }
+                            }}
+                          />
+                          <button
+                            type="button"
+                            className="btn-ghost"
+                            style={{ padding: "6px 12px", whiteSpace: "nowrap" }}
+                            onClick={() => void sendCode()}
+                            disabled={emailVerify.status === "sending"}
+                          >
+                            {emailVerify.status === "sending" ? "发送中…" : "发送验证码"}
+                          </button>
+                        </div>
+                      )}
+                      {emailVerify.status === "error" && (
+                        <ul className="err" role="alert">
+                          <li>{emailVerify.message ?? EMAIL_VERIFY_FALLBACK}</li>
+                        </ul>
+                      )}
+                      {emailCodeStep && emailVerify.message !== null && (
+                        <ul className="err" role="alert">
+                          <li>{emailVerify.message}</li>
+                        </ul>
+                      )}
+                    </div>
+    );
+  }
+
   const fieldErrors = validateStep(step, draft, { freeMode });
   const advanceOk = canAdvance(step, draft, { freeMode });
   // 首次进入不拿红字迎接客户：没动过表单时只在按钮旁给一句原因；
@@ -922,139 +1065,7 @@ export default function StartPage(): React.ReactElement {
                       </p>
                     )}
 
-                    <div className="field">
-                      <label htmlFor={emailCodeStep ? "verify-email-code" : "verify-email"}>邮箱校验</label>
-                      <span className="hint" id="verify-email-hint">
-                        免费体检前先确认这个邮箱能收信：我们会发一封含 {CODE_LENGTH} 位验证码的邮件，{" "}
-                        {CODE_TTL_MINUTES} 分钟内有效（QQ/163/Gmail 都可以用）。
-                      </span>
-                      {emailVerified ? (
-                        <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 8 }}>
-                          <span className="note note--ok" style={{ margin: 0 }}>
-                            已校验：{maskEmail(emailVerify.email)}
-                          </span>
-                          <button
-                            type="button"
-                            className="btn-ghost"
-                            style={{ padding: "6px 12px" }}
-                            onClick={resetEmailVerify}
-                          >
-                            换一个
-                          </button>
-                        </div>
-                      ) : emailCodeStep ? (
-                        <>
-                          <p className="note" style={{ margin: 0 }}>
-                            验证码已发到 {maskEmail(emailVerify.email)}，{emailVerify.ttlMinutes} 分钟内有效。
-                          </p>
-                          <div style={{ display: "flex", flexWrap: "wrap", gap: 8 }}>
-                            <input
-                              id="verify-email-code"
-                              type="text"
-                              inputMode="numeric"
-                              autoComplete="one-time-code"
-                              value={emailVerify.code}
-                              maxLength={CODE_LENGTH}
-                              placeholder={`${CODE_LENGTH} 位数字`}
-                              aria-label="邮箱验证码"
-                              aria-describedby="verify-email-hint"
-                              disabled={emailSending || emailVerify.status === "confirming"}
-                              style={{ flex: "1 1 140px", minWidth: 0, letterSpacing: "0.3em" }}
-                              onChange={(event) => {
-                                // 只留数字：粘贴「验证码 123456」也能直接用
-                                const digits = event.target.value.replace(/\D/g, "").slice(0, CODE_LENGTH);
-                                setEmailVerify((prev) => ({ ...prev, code: digits, message: null }));
-                              }}
-                              onKeyDown={(event) => {
-                                if (event.key === "Enter") {
-                                  event.preventDefault();
-                                  void confirmCode();
-                                }
-                              }}
-                            />
-                            <button
-                              type="button"
-                              className="btn-ghost"
-                              style={{ padding: "6px 12px", whiteSpace: "nowrap" }}
-                              onClick={() => void confirmCode()}
-                              disabled={
-                                emailSending ||
-                                emailVerify.status === "confirming" ||
-                                emailVerify.code.length !== CODE_LENGTH
-                              }
-                            >
-                              {emailVerify.status === "confirming" ? "确认中…" : "确认"}
-                            </button>
-                            <button
-                              type="button"
-                              className="btn-ghost"
-                              style={{ padding: "6px 12px", whiteSpace: "nowrap" }}
-                              onClick={() => void sendCode()}
-                              disabled={emailSending || emailVerify.status === "confirming" || resendLeft > 0}
-                            >
-                              {emailSending
-                                ? "发送中…"
-                                : resendLeft > 0
-                                  ? `重新发送（${resendLeft}s）`
-                                  : "重新发送"}
-                            </button>
-                            <button
-                              type="button"
-                              className="btn-ghost"
-                              style={{ padding: "6px 12px", whiteSpace: "nowrap" }}
-                              onClick={resetEmailVerify}
-                              disabled={emailSending || emailVerify.status === "confirming"}
-                            >
-                              换个邮箱
-                            </button>
-                          </div>
-                        </>
-                      ) : (
-                        <div style={{ display: "flex", flexWrap: "wrap", gap: 8 }}>
-                          <input
-                            id="verify-email"
-                            type="email"
-                            value={emailInput}
-                            maxLength={254}
-                            placeholder="you@company.com"
-                            autoComplete="email"
-                            aria-describedby="verify-email-hint"
-                            disabled={emailVerify.status === "sending"}
-                            style={{ flex: "1 1 220px", minWidth: 0 }}
-                            onChange={(event) => {
-                              setEmailInput(event.target.value);
-                              // 改了邮箱就把上一次的报错收掉，别让旧红字跟着新输入
-                              if (emailVerify.status === "error") setEmailVerify(EMPTY_EMAIL_VERIFY);
-                            }}
-                            onKeyDown={(event) => {
-                              if (event.key === "Enter") {
-                                event.preventDefault();
-                                void sendCode();
-                              }
-                            }}
-                          />
-                          <button
-                            type="button"
-                            className="btn-ghost"
-                            style={{ padding: "6px 12px", whiteSpace: "nowrap" }}
-                            onClick={() => void sendCode()}
-                            disabled={emailVerify.status === "sending"}
-                          >
-                            {emailVerify.status === "sending" ? "发送中…" : "发送验证码"}
-                          </button>
-                        </div>
-                      )}
-                      {emailVerify.status === "error" && (
-                        <ul className="err" role="alert">
-                          <li>{emailVerify.message ?? EMAIL_VERIFY_FALLBACK}</li>
-                        </ul>
-                      )}
-                      {emailCodeStep && emailVerify.message !== null && (
-                        <ul className="err" role="alert">
-                          <li>{emailVerify.message}</li>
-                        </ul>
-                      )}
-                    </div>
+                    {renderEmailVerify()}
                   </>
                 ) : (
                   <>
@@ -1191,6 +1202,10 @@ export default function StartPage(): React.ReactElement {
                   <li key={message}>{message}</li>
                 ))}
               </ul>
+            )}
+
+            {step === 4 && freeMode && !emailVerified && (
+              <div style={{ marginBottom: 12 }}>{renderEmailVerify()}</div>
             )}
 
             <div className="wizard-actions">
