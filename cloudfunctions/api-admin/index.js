@@ -190,6 +190,23 @@ function csvEscape(v) {
   return s;
 }
 
+/**
+ * PG 错误脱敏：绝不把原始 message 直接回给前端（可能含字段值、约束名）。
+ * - 默认返回「脱敏后的 message + 错误码前 20 字符」，供 job_list 这类只做粗略提示的场景；
+ * - codeOnly=true 时只返回错误码（逐行导入失败用它，避免约束名/字段值出网）。
+ */
+function maskDbMessage(e, codeOnly) {
+  const code = String((e && e.code) || '').slice(0, 20);
+  if (codeOnly) return code || 'DB_ERROR';
+  let msg = String((e && (e.message || e.details)) || e || '');
+  msg = msg
+    .replace(/\(([^()]*)\)=/g, '(***)=')   // Key (phone)=(138...)
+    .replace(/=\(([^()]*)\)/g, '=(***)')   // ... =(138...)
+    .replace(/\d{6,}/g, '***')             // 手机号/长编号
+    .slice(0, 120);
+  return code ? (msg + ' [' + code + ']') : msg;
+}
+
 function parseCsv(text) {
   const rows = [];
   let row = [];
@@ -472,6 +489,7 @@ async function import_csv(actor, body) {
   };
 
   const valid = [];
+  const validLines = [];
   const errors = [];
   const seenTitles = {};
 
@@ -498,6 +516,7 @@ async function import_csv(actor, body) {
       author_id: actor.id,
       published_at: status === 'published' ? new Date().toISOString() : null
     });
+    validLines.push(line);
   }
 
   let inserted = 0;
@@ -514,7 +533,10 @@ async function import_csv(actor, body) {
           if (one.error) throw one.error;
           inserted++;
         } catch (e) {
-          errors.push({ line: -1, reason: '写入失败：' + String((e && e.message) || e), title: valid[j].title });
+          // 只回通用文案 + 错误码：原始 message（可能带字段值/约束名）仅进服务端日志
+          const line = validLines[j] == null ? -1 : validLines[j];
+          console.error('[import_csv] row insert failed:', 'line=' + line, maskDbMessage(e));
+          errors.push({ line: line, reason: '第 ' + line + ' 行：数据不合法（' + maskDbMessage(e, true) + '）', title: valid[j].title });
         }
       }
     }
@@ -627,49 +649,76 @@ function pickSignedUrl(r) {
 
 const EXPORT_BUCKET = 'exports';
 
+// 进程内互斥表：同一个 jobId 只允许一个 finalize 在跑。
+// timer 与前端可能同时触发 finalize，若两个流程交叉写同一份临时文件/同一次落库，
+// 会产出截断或重复内容的 CSV 却都记成 file_key 完成 —— 后到者直接跳过。
+const finalizeLocks = new Map();
+
 // 把分块落成对象存储里的单个 CSV（流式写 /tmp，避免把百万行全读进内存）
 async function finalizeJob(job) {
   const jobId = job.id;
-  const fileName = job.file_name || ('contents_' + jobId + '.csv');
-  const tmpPath = path.join(os.tmpdir(), 'export-' + jobId + '.csv');
-  const ws = fs.createWriteStream(tmpPath, { encoding: 'utf8' });
-  let wsError = null;
-  ws.on('error', function (e) { wsError = e; });
-  let lastSeq = -1;
-  let rows = 0;
-
-  for (let guard = 0; guard < 500; guard++) {
-    const res = await db.from('export_chunks')
-      .select('seq,content,row_count')
-      .eq('job_id', jobId)
-      .gt('seq', lastSeq)
-      .order('seq', { ascending: true })
-      .limit(200);
-    if (res.error) throw res.error;
-    const list = res.data || [];
-    if (!list.length) break;
-    for (const c of list) {
-      ws.write(String(c.content || ''));
-      lastSeq = c.seq;
-      rows += c.row_count || 0;
-    }
+  if (finalizeLocks.has(jobId)) {
+    return { skipped: true, fileKey: job.file_key || null };
   }
+  finalizeLocks.set(jobId, true);
+  const fileName = job.file_name || ('contents_' + jobId + '.csv');
+  // 临时文件名带 pid + 随机后缀：即使跨实例/跨进程并发，也不会互相覆盖同一路径
+  const tmpPath = path.join(os.tmpdir(), 'export-' + jobId + '-' + process.pid + '-' + crypto.randomBytes(8).toString('hex') + '.csv');
+  let ws = null;
+  try {
+    // 拿到锁后复核一次：上一轮（或其他实例）已经落盘就直接复用，不重复上传
+    const cur = await db.from('export_jobs').select('file_key').eq('id', jobId).limit(1);
+    if (!cur.error) {
+      const existing = (cur.data || [])[0];
+      if (existing && existing.file_key) return { skipped: true, fileKey: existing.file_key };
+    }
 
-  await new Promise(function (resolve, reject) {
-    ws.once('error', reject);
-    ws.end(function () { resolve(); });
-  });
-  if (wsError) throw wsError;
-  if (!fs.existsSync(tmpPath)) throw new Error('临时文件写入失败');
+    ws = fs.createWriteStream(tmpPath, { encoding: 'utf8' });
+    let wsError = null;
+    ws.on('error', function (e) { wsError = e; });
+    let lastSeq = -1;
+    let rows = 0;
 
-  const size = fs.statSync(tmpPath).size;
-  const key = 'exports/' + jobId + '/' + fileName;
-  await cosPut(key, tmpPath);
+    for (let guard = 0; guard < 500; guard++) {
+      const res = await db.from('export_chunks')
+        .select('seq,content,row_count')
+        .eq('job_id', jobId)
+        .gt('seq', lastSeq)
+        .order('seq', { ascending: true })
+        .limit(200);
+      if (res.error) throw res.error;
+      const list = res.data || [];
+      if (!list.length) break;
+      for (const c of list) {
+        ws.write(String(c.content || ''));
+        lastSeq = c.seq;
+        rows += c.row_count || 0;
+      }
+    }
 
-  const fileKey = 'cos://' + COS_BUCKET + '/' + key;
-  await db.from('export_jobs').update({ file_key: fileKey, file_bytes: size, total: rows || job.total }).eq('id', jobId);
-  try { fs.unlinkSync(tmpPath); } catch (e) { /* ignore */ }
-  return { fileKey: fileKey, bytes: size, rows: rows };
+    await new Promise(function (resolve, reject) {
+      // 写入阶段已经出错时 end() 的回调可能不再触发，先短路，避免 finally 永远等不到
+      if (wsError) { reject(wsError); return; }
+      ws.once('error', reject);
+      ws.end(function () { resolve(); });
+    });
+    if (wsError) throw wsError;
+    if (!fs.existsSync(tmpPath)) throw new Error('临时文件写入失败');
+
+    const size = fs.statSync(tmpPath).size;
+    const key = 'exports/' + jobId + '/' + fileName;
+    await cosPut(key, tmpPath);
+
+    const fileKey = 'cos://' + COS_BUCKET + '/' + key;
+    const upd = await db.from('export_jobs').update({ file_key: fileKey, file_bytes: size, total: rows || job.total }).eq('id', jobId);
+    if (upd.error) throw upd.error;
+    return { fileKey: fileKey, bytes: size, rows: rows };
+  } finally {
+    // 无论成功、失败还是提前返回：一定释放锁并清掉临时文件，避免 /tmp 泄漏与 jobId 被永久锁死
+    try { if (ws) ws.destroy(); } catch (e) { /* ignore */ }
+    try { if (fs.existsSync(tmpPath)) fs.unlinkSync(tmpPath); } catch (e) { /* ignore */ }
+    finalizeLocks.delete(jobId);
+  }
 }
 
 // timer 触发：把 pending/running 的导出任务往前推进
@@ -720,6 +769,8 @@ async function export_job_finalize(actor, body) {
   if (job.file_key) return { jobId: jobId, alreadyFinalized: true, fileKey: job.file_key };
   if (job.status !== 'done') return { error: '任务尚未完成（当前 ' + job.status + '）' };
   const r = await finalizeJob(job);
+  // 并发时后到者被互斥挡住：如实返回 skipped（fileKey 可能为空，让前端稍后重试/查状态）
+  if (r.skipped) return { jobId: jobId, skipped: true, fileKey: r.fileKey || null, alreadyFinalized: !!r.fileKey };
   return { jobId: jobId, fileKey: r.fileKey, bytes: r.bytes, rows: r.rows };
 }
 
@@ -816,7 +867,9 @@ async function export_job_step(actor, body) {
   if (done) {
     // 完成即落对象存储，后续下载走直链；落库失败不阻塞，download 会退回内联
     try {
-      await finalizeJob(job);
+      const fin = await finalizeJob(job);
+      // 并发时后到者跳过：不改任务状态，落盘由先到者负责
+      if (fin && fin.skipped) console.warn('[export] finalize skipped (concurrent):', jobId, fin.fileKey || 'pending');
     } catch (e) {
       // 落对象存储失败：下载会退回内联模式，但要把原因写进 error 方便排查
       const msg = String((e && e.message) || e).slice(0, 300);
@@ -1025,6 +1078,8 @@ async function job_list(actor, body) {
   if (res.error) throw res.error;
   const rows = (res.data || []).map(function (r) {
     const rate = r.mention_rate == null ? null : Number(r.mention_rate);
+    // 原始错误只进服务端日志；回给页面的必须脱敏（PG message 可能带字段值）
+    if (r.error) console.error('[job_list] raw job error (run_id=' + r.run_id + '):', String(r.error).slice(0, 300));
     return {
       run_id: r.run_id,
       brand_name: r.brand_name,
@@ -1036,7 +1091,7 @@ async function job_list(actor, body) {
       mention_rate: Number.isFinite(rate) ? rate : null,
       sample: r.sample || null,
       has_error: !!r.error,
-      error: r.error ? String(r.error).slice(0, 200) : null
+      error: r.error ? maskDbMessage(r.error).slice(0, 200) : null
     };
   });
   return { list: rows, total: typeof res.count === 'number' ? res.count : rows.length, page: p.page, pageSize: p.pageSize };
@@ -1130,8 +1185,12 @@ const HANDLERS = Object.assign(Object.create(null), {
 });
 
 async function handleEvent(event) {
-  // 定时触发器：无 token，自推进所有 pending/running 的导出任务
-  const isTimer = !!(event && (event.Type === 'Timer' || event.TriggerName || event.timer));
+  // 定时触发器：无 token，自推进所有 pending/running 的导出任务。
+  // 只认平台注入的 event.Type === 'Timer'，且必须是「非 HTTP 调用」形态：
+  // TriggerName / event.timer 都是请求体里可伪造的字段，单独命中即免鉴权会被绕过，不能作为判据。
+  // 只认平台注入的 Type=Timer，且要求没有 HTTP 请求特征（网关转发一定带 httpMethod/requestContext）。
+  // 注意：不要额外要求 event.timer —— 实测 CloudBase 定时器事件里没有该字段，加了会让导出推进整条链路失效。
+  const isTimer = !!(event && event.Type === 'Timer') && !event.httpMethod && !event.requestContext;
   if (isTimer) {
     try {
       return await advanceJobs();
