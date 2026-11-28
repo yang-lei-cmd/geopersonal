@@ -993,6 +993,94 @@ function leadFilters(q, body) {
   return out;
 }
 
+// ── GEO 诊断（geo-dx 容器写入的 PG 表：geo_dx_jobs / geo_dx_leads / geo_dx_verified_emails）
+// 为什么放在这里：客户投诉「最近提交后台看不到」——因为管理后台只读 geo-app 的
+// leads / geo_app_jobs，而 geo-dx 的诊断作业与留资写的是另一套表。补齐只读入口。
+
+function jsonbValue(raw) {
+  if (raw && typeof raw === 'object') return raw;
+  if (typeof raw !== 'string') return {};
+  try {
+    const parsed = JSON.parse(raw);
+    return parsed && typeof parsed === 'object' ? parsed : {};
+  } catch (e) {
+    return {};
+  }
+}
+
+async function geodx_job_list(actor, body) {
+  const p = pager(body);
+  const res = await safeRange(
+    db.from('geo_dx_jobs').select('run_id,payload,saved_at', { count: 'exact' }).order('saved_at', { ascending: false }),
+    p.from,
+    p.to
+  );
+  if (res.error) throw res.error;
+  const rows = (res.data || []).map(function (r) {
+    const job = jsonbValue(r.payload);
+    const report = job.report && typeof job.report === 'object' ? job.report : {};
+    const rate = report.mentionRate && typeof report.mentionRate.p === 'number' ? report.mentionRate.p : null;
+    return {
+      run_id: r.run_id,
+      brand_name: report.brandName || job.brandName || '',
+      industry: job.industry || '',
+      status: job.status || '',
+      mention_rate: rate,
+      valid: report.sample && typeof report.sample.valid === 'number' ? report.sample.valid : null,
+      has_report: rate !== null,
+      saved_at: r.saved_at
+    };
+  });
+  return { list: rows, total: typeof res.count === 'number' ? res.count : rows.length, page: p.page, pageSize: p.pageSize };
+}
+
+async function geodx_lead_list(actor, body) {
+  const p = pager(body);
+  const res = await safeRange(
+    db.from('geo_dx_leads').select('id,job_id,payload,created_at', { count: 'exact' }).order('created_at', { ascending: false }),
+    p.from,
+    p.to
+  );
+  if (res.error) throw res.error;
+  const canReveal = actor.role === 'admin';
+  const rows = (res.data || []).map(function (r) {
+    const lead = jsonbValue(r.payload);
+    const phone = typeof lead.phone === 'string' ? lead.phone : '';
+    const email = typeof lead.email === 'string' ? lead.email : '';
+    return {
+      id: r.id,
+      job_id: r.job_id,
+      name: lead.name || '',
+      email: canReveal ? email : maskEmailValue(email),
+      phone: canReveal ? phone : maskPhoneValue(phone),
+      question: lead.question || '',
+      created_at: r.created_at
+    };
+  });
+  return { list: rows, total: typeof res.count === 'number' ? res.count : rows.length, page: p.page, pageSize: p.pageSize, can_reveal: canReveal };
+}
+
+async function geodx_verified_list(actor, body) {
+  const p = pager(body);
+  const res = await safeRange(
+    db.from('geo_dx_verified_emails').select('id,email,ip,job_id,created_at', { count: 'exact' }).order('created_at', { ascending: false }),
+    p.from,
+    p.to
+  );
+  if (res.error) throw res.error;
+  const canReveal = actor.role === 'admin';
+  const rows = (res.data || []).map(function (r) {
+    return {
+      id: r.id,
+      email: canReveal ? r.email : maskEmailValue(r.email),
+      job_id: r.job_id || '',
+      status: r.job_id ? '已提交体检' : '仅校验',
+      created_at: r.created_at
+    };
+  });
+  return { list: rows, total: typeof res.count === 'number' ? res.count : rows.length, page: p.page, pageSize: p.pageSize, can_reveal: canReveal };
+}
+
 async function lead_list(actor, body) {
   const p = pager(body);
   const res = await safeRange(
@@ -1139,7 +1227,7 @@ async function log_list(actor, body) {
 const ADMIN_ONLY = ['user_list', 'user_create', 'user_update', 'user_reset_password', 'user_set_status', 'log_list', 'lead_reveal'];
 
 // 读动作：viewer 起可用（打码/脱敏在各自的 handler 内完成）
-const READ_ACTIONS = ['content_list', 'lead_list', 'lead_export', 'job_list', 'job_detail'];
+const READ_ACTIONS = ['content_list', 'lead_list', 'lead_export', 'job_list', 'job_detail', 'geodx_job_list', 'geodx_lead_list', 'geodx_verified_list'];
 // 写动作：editor 起
 const WRITE_ACTIONS = [
   'content_create',
@@ -1177,6 +1265,9 @@ const HANDLERS = Object.assign(Object.create(null), {
   export_job_download: export_job_download,
   export_job_finalize: export_job_finalize,
   lead_list: lead_list,
+  geodx_job_list: geodx_job_list,
+  geodx_lead_list: geodx_lead_list,
+  geodx_verified_list: geodx_verified_list,
   lead_reveal: lead_reveal,
   lead_export: lead_export,
   job_list: job_list,

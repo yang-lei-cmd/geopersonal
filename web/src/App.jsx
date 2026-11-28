@@ -6,6 +6,7 @@ import Contents from './pages/Contents.jsx';
 import ImportExport from './pages/ImportExport.jsx';
 import Leads from './pages/Leads.jsx';
 import Jobs from './pages/Jobs.jsx';
+import GeoDx from './pages/GeoDx.jsx';
 import Logs from './pages/Logs.jsx';
 import { currentUser, logout, onAuthSignal } from './api.js';
 
@@ -37,6 +38,7 @@ export default function App() {
     { key: 'contents', label: '内容管理' },
     { key: 'leads', label: '线索管理' },
     { key: 'jobs', label: '诊断记录' },
+    { key: 'geodx', label: 'GEO 诊断' },
     canWrite ? { key: 'transfer', label: '导入导出' } : null,
     isAdmin ? { key: 'logs', label: '操作日志' } : null
   ].filter(Boolean);
@@ -48,6 +50,7 @@ export default function App() {
   else if (activeKey === 'contents') page = <Contents />;
   else if (activeKey === 'leads') page = <Leads />;
   else if (activeKey === 'jobs') page = <Jobs />;
+  else if (activeKey === 'geodx') page = <GeoDx />;
   else if (activeKey === 'transfer') page = <ImportExport />;
   else page = <Logs />;
 
