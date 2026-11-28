@@ -288,7 +288,7 @@ export default function StartPage(): React.ReactElement {
   const gateReason = enginesBlocked
     ? "当前没有可用的 AI 引擎，暂时无法继续。请联系管理员配置后再试。"
     : configLoading
-      ? "正在读取服务端采样口径…"
+      ? "正在读取检测设置…"
       : fieldErrors.length > 0
         ? fieldErrors[0]
         : null;
@@ -612,7 +612,7 @@ export default function StartPage(): React.ReactElement {
             {step === 3 && (
               <>
                 {config === null && !configError ? (
-                  <p className="muted">正在读取服务端采样口径…</p>
+                  <p className="muted">正在读取检测设置…</p>
                 ) : freeMode ? (
                   <>
                     <p className="muted">

@@ -68,36 +68,50 @@ export function EvidenceList({ runId, token, items }: Props): React.ReactElement
 
   return (
     <>
-      {items.map((item, index) => (
-        <details
-          key={`${item.engine}-${index}`}
-          onToggle={(event) => {
-            // 展开时才去拉原文；收起不重复请求（answers 里已有就不会再发）
-            if (event.currentTarget.open) void load(index);
-          }}
-        >
-          <summary>
-            <span
-              className={`pill ${item.brandMentioned ? "pill--ok" : item.explicitUnknown ? "pill--warn" : ""}`}
-            >
-              {item.brandMentioned ? "提及" : item.explicitUnknown ? "明确拒答" : "未提及"}
-            </span>
-            <span className="muted mono">{item.engine}</span>
-            <span style={{ fontSize: 13 }}>{item.question}</span>
-          </summary>
-          <div className="answer">
-            {answers[index] !== undefined ? (
-              answers[index]
-            ) : errors[index] !== undefined ? (
-              <span className="muted">{errors[index]}</span>
-            ) : loading[index] ? (
-              <span className="muted">加载中…</span>
-            ) : (
-              <span className="muted">展开后加载回答原文…</span>
-            )}
-          </div>
-        </details>
-      ))}
+      {items.map((item, index) => {
+        // 「明确拒答」的原文对客户没有价值：AI 说的是「我没有可靠资料」，
+        // 展开只看到一段"我不知道"，既不能证明什么、也不提供可行动信息。
+        // 所以这类只给结论、不给展开（客户要的是"它怎么说你"，不是"它怎么拒绝"）。
+        // 「未提及」保留展开：那批回答里有 AI 实际推荐了谁，对客户有参考价值。
+        if (item.explicitUnknown) {
+          return (
+            <div key={`${item.engine}-${index}`} className="evidence-flat">
+              <span className="pill pill--warn">明确拒答</span>
+              <span className="muted mono">{item.engine}</span>
+              <span style={{ fontSize: 13 }}>{item.question}</span>
+              <span className="muted evidence-flat-note">AI 表示不了解该品牌，原文无参考价值</span>
+            </div>
+          );
+        }
+        return (
+          <details
+            key={`${item.engine}-${index}`}
+            onToggle={(event) => {
+              // 展开时才去拉原文；收起不重复请求（answers 里已有就不会再发）
+              if (event.currentTarget.open) void load(index);
+            }}
+          >
+            <summary>
+              <span className={`pill ${item.brandMentioned ? "pill--ok" : ""}`}>
+                {item.brandMentioned ? "提及" : "未提及"}
+              </span>
+              <span className="muted mono">{item.engine}</span>
+              <span style={{ fontSize: 13 }}>{item.question}</span>
+            </summary>
+            <div className="answer">
+              {answers[index] !== undefined ? (
+                answers[index]
+              ) : errors[index] !== undefined ? (
+                <span className="muted">{errors[index]}</span>
+              ) : loading[index] ? (
+                <span className="muted">加载中…</span>
+              ) : (
+                <span className="muted">展开后加载回答原文…</span>
+              )}
+            </div>
+          </details>
+        );
+      })}
     </>
   );
 }

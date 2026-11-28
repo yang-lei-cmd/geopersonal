@@ -69,7 +69,10 @@ export async function GET(
     stages: job.stages,
     error: job.error,
     queue: {
-      running: queue.running,
+      // 只能告诉我们「你这一单是不是正在跑」，绝不能回全局的 running id——
+      // 那是**别人**正在跑的作业号，客户拿到它就能对我们的队列做越权推测
+      // （配合 /api/lead 只校验 jobId 存在，还能抢注别人的留资）。
+      running: queue.running === id,
       ahead: waitingIndex >= 0 ? waitingIndex : 0,
     },
     // 结果链接由服务端签好（带 ?t=）：前端不拼 URL，也就不会漏掉凭据

@@ -171,7 +171,13 @@ export async function runJob(jobId: string): Promise<void> {
     try {
       writeArtifacts(report, collected.cells);
     } catch (error) {
-      report.warnings.push(`工件落盘失败（报告本身仍可用）：${(error as Error).message}`);
+      // 不要把原始 error.message 写进 warnings：warnings 会进**客户可见**的「本次提示」，
+      // 而 message 里可能带服务端路径/文件名（如 ENOENT: ... /app/data/runs/...）。
+      // 细节只进服务端日志，给客户的是"发生了什么 + 要不要处理"。
+      console.error(`[pipeline] 工件落盘失败（报告仍可用）：${jobId}`, error);
+      report.warnings.push(
+        "本次的逐条工件（samples.jsonl / evidence.md）没能落盘：报告本身完整可用，但若需要逐格复核请重新跑一次。",
+      );
     }
 
     updateJob(jobId, { status: "succeeded", report, error: null });

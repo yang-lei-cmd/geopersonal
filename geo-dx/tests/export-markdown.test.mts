@@ -5,11 +5,17 @@
 //   页面第一屏的六行诊断表 / 整表判定 / 不可判清单，导出件里必须原样出现；
 //   闸口状态必须是中文（页面用 GATE_LABEL，导出件不能把 rejected 直接丢给客户）；
 //   表格语法必须扛得住品牌名里自带的 `|`，否则表格一转发就散架。
+//
+// 反方向也要守：这份文件是客户转发给老板/同事的，**内部信息不能漏出去**——
+// warnings（API Key 配置状况 / 跳过原因）、作业 id（dx_…）、成本核算都不进导出件，
+// 诊断表文案里的内部口吻（「只能内部参考」「别拿…对外承诺」「可以拿去汇报」）必须被清掉，
+// 但客户该看的分母口径、95% CI、能力边界一条都不能少（删内容不是删行）。
 // ============================================================
 import assert from "node:assert/strict";
 import test from "node:test";
 import { buildDiagnosisTable, VERDICT_LABEL, type DiagnosisTable } from "../lib/diagnosis-table";
-import { buildReportMarkdown } from "../lib/export-markdown";
+import { buildReportMarkdown, stripInternalWording } from "../lib/export-markdown";
+import { REPORT_LIMITS } from "../lib/types";
 import type {
   CompetitorMention,
   DiagnosisReport,
@@ -237,4 +243,136 @@ test("⑤ 品牌名里的 | 不会把表格拆散，且能原样还原", () => {
   }
   const cells = block.rows.flatMap((row) => splitCells(row));
   assert.ok(cells.some((cell) => cell.includes(tricky)), "品牌名要在单元格里原样还原");
+});
+
+// ---------- ⑥–⑩ 内部信息不出门（客户会把这份文件转发出去） ----------
+
+/**
+ * 内部 warnings 的真实来源是 lib/pipeline.ts 的 warningsFor()，逐字抄过来才守得住：
+ * 一旦有人把 report.warnings 又接回「本次提示」段，下面 ⑥ 会立刻红。
+ */
+const INTERNAL_WARNINGS = [
+  "以下引擎未配置 API Key，未纳入本次计划：通义千问、豆包、Kimi、文心一言、腾讯元宝。补齐后重跑会得到更稳的结论。",
+  "有 5 条回答明确表示不了解该品牌，按未提及计入分母（原文可在证据清单复核）。",
+  "本次回答都没有给出可解析的引用域名：这不等于「没有信源」，只说明这一批回答没有引用行为。",
+];
+
+test("⑥ warnings / 作业 id / 成本核算都不进导出件", () => {
+  const markdown = buildReportMarkdown(
+    report({
+      warnings: INTERNAL_WARNINGS,
+      limits: [...REPORT_LIMITS],
+      // 成本说明只该出现在内部视图；即使 report 里带着，导出件也不许抄
+      cost: { aiCalls: 16, chains: 2, note: "共发出 16 次 AI 调用（deepseek 8 次 · qwen 8 次），按各平台公开价格自行结算。" },
+    }),
+  );
+
+  // 我们自己的配置状况 / 跳过原因 / 运行状态
+  for (const forbidden of ["API Key", "未配置", "补齐后重跑", "通义千问", "Kimi", "本次提示", "原文可在证据清单复核"]) {
+    assert.ok(!markdown.includes(forbidden), `导出件漏出内部信息：${forbidden}`);
+  }
+  // 内部作业号（report.runId = dx_20261127120000_abc123）
+  assert.ok(!markdown.includes("dx_"), "导出件里不该出现 dx_ 作业号");
+  assert.ok(!markdown.includes(report().runId), "作业 id 原样漏出去了");
+  assert.ok(!markdown.includes("作业："), "「作业：dx_…」那一行必须整行去掉");
+  // 成本核算（调用次数 × 各平台公开价格）
+  for (const forbidden of ["自行结算", "16 次 AI 调用", "公开价格"]) {
+    assert.ok(!markdown.includes(forbidden), `导出件漏出成本核算：${forbidden}`);
+  }
+});
+
+test("⑦ 客户该看的口径与边界仍在（没删过头）", () => {
+  const markdown = buildReportMarkdown(report({ warnings: INTERNAL_WARNINGS, limits: [...REPORT_LIMITS] }));
+
+  // 分母口径是诚实性，客户必须看到
+  assert.ok(markdown.includes("分母"), "分母口径不能删");
+  assert.ok(markdown.includes("分母一律是有效回答数"), "分母脚注不能删");
+  assert.ok(markdown.includes("有效回答：8 条（分母）"), "有效回答数就是分母，不能删");
+  // 方法论：Wilson 区间算出来的 95% CI
+  assert.ok(markdown.includes("95% CI"), "95% CI 不能删");
+  // 能力边界五条逐条在场（REPORT_LIMITS 是设计取舍，免责且有用）
+  for (const limit of REPORT_LIMITS) {
+    assert.ok(markdown.includes(limit), `能力边界被删了：${limit}`);
+  }
+  // 统计量：warnings 删掉后，改由 report 数据现算的中性表述还在
+  assert.ok(markdown.includes("有效回答：8 条——本次所有比率的分母都取这个数"), "中性统计不能一起删掉");
+  // 对客户的行动建议里带「别」的句子不许被当成内部口吻清掉（否则就是删过头）。
+  // 断言跟着诊断表的实际文案走：只在文案里真的有这类句子时才要求它原样存在，
+  // 免得 diagnosis-table 改文案时这条测试无缘无故变红。
+  const advice = buildDiagnosisTable(report())
+    .rows.map((row) => row.action)
+    .filter((text) => text.includes("别"));
+  assert.ok(advice.length > 0, "这份 report 里本该有带「别」的对客建议");
+  for (const text of advice) {
+    assert.ok(markdown.includes(text), `对客建议不能被清理误伤：${text}`);
+  }
+});
+
+test("⑧ 六行表照样六行、六列，行内不留内部口吻（删内容不是删行）", () => {
+  const input = report({ warnings: INTERNAL_WARNINGS, limits: [...REPORT_LIMITS] });
+  const table = buildDiagnosisTable(input);
+  const markdown = buildReportMarkdown(input);
+  const block = diagnosisBlock(markdown);
+
+  assert.equal(table.rows.length, 6, "诊断表本身应该是六行");
+  assert.equal(block.rows.length, 6, "清文案不能清掉行");
+  for (const row of table.rows) {
+    assert.ok(markdown.includes(row.label), `维度名被删了：${row.label}`);
+  }
+  for (const row of block.rows) {
+    assert.equal(splitCells(row).length, 6, `每行必须仍是 6 列：${row}`);
+  }
+  // diagnosis-table 里那几句内部话术，一句都不许原样出现在客户件里
+  for (const forbidden of ["内部参考", "别拿", "别混着说", "可以拿去汇报", "只作探索", "对外承诺", "same_engine"]) {
+    assert.ok(!markdown.includes(forbidden), `导出件漏出内部口吻：${forbidden}`);
+  }
+});
+
+test("⑨ 行内混入内部口吻时按句剔掉：行还在、空格子不出现", () => {
+  // 注入点用 gate.reason：它会原样流进「一致性闸口 · 理由」和六行表的「依据」列。
+  // 用自己造的数据而不是 diagnosis-table 的现成文案，这条才能守住「内部话术不进客户件」，
+  // 也不会因为别人改文案而莫名其妙变红。
+  const input = report({ gate: { ...PASSED_GATE, reason: "同引擎两批样本一致；可以拿去汇报，别混着说" } });
+  const markdown = buildReportMarkdown(input);
+
+  for (const forbidden of ["可以拿去汇报", "别混着说", "汇报"]) {
+    assert.ok(!markdown.includes(forbidden), `注入的内部口吻没清掉：${forbidden}`);
+  }
+  // 客户该看的口径要留下——只剔那半句内部话，不能整段删掉
+  assert.ok(markdown.includes("- 理由：同引擎两批样本一致"), "理由的前半句要留下");
+
+  const block = diagnosisBlock(markdown);
+  assert.equal(block.rows.length, 6, "清理不能清掉行");
+  const stability = block.rows.find((row) => row.includes("答案稳定性"));
+  assert.ok(stability, "稳定性行不能被清掉");
+  const cells = splitCells(stability);
+  assert.equal(cells.length, 6, "清理不能清掉列");
+  for (const cell of cells) assert.ok(cell.length > 0, "清理不能把单元格清空");
+  assert.ok(cells[4].includes("同引擎 A/B 两批样本"), `依据列的口径说明要留下：${cells[4]}`);
+});
+
+test("⑩ stripInternalWording：清内部口吻，但不伤对客建议", () => {
+  // 内部指令 → 中性表述（不是清空：建议动作列不能变空格子）
+  const action = stripInternalWording("可以拿去汇报；跨厂商的结论仍只作探索，别混着说");
+  assert.ok(!action.includes("汇报"), `还留着「汇报」：${action}`);
+  assert.ok(!action.includes("探索"), `还留着「探索」：${action}`);
+  assert.ok(action.includes("只作参考"), `内部口吻应当换成中性表述：${action}`);
+
+  // 只留前半句结论
+  assert.equal(
+    stripInternalWording("AI 有时能看到你，但结论只能内部参考：别拿公开报告里的一句话对外承诺"),
+    "AI 有时能看到你",
+  );
+  // 「对外说」这类自说自话要去掉（句子本身还是完整的）
+  assert.ok(!stripInternalWording("加轮次到 3 轮，让两组各 ≥4 条再复测一次，才敢对外说「稳」").includes("对外"));
+
+  // 幂等：没有内部词的句子逐字不动
+  for (const keep of [
+    "先看方向，别当结论",
+    "守住优势：把已被引用的页面按月复测，别让竞品在同样题面上反超",
+    "这个数字可以对外引用",
+    "分母 = 8 条有效回答，其中含品牌直问",
+  ]) {
+    assert.equal(stripInternalWording(keep), keep, `不该改动：${keep}`);
+  }
 });

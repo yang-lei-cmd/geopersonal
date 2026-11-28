@@ -15,7 +15,12 @@ export function safeFileName(text: string, fallback = "report"): string {
   return cleaned || fallback;
 }
 
-/** 报告/诊断表文件名：`geo-dx-<类目>-<品牌>-<runId>.<ext>` */
+/** 报告/诊断表文件名：`geo-dx-<类目>-<品牌>-<短号>.<ext>` */
 export function artifactFileName(kind: string, brandName: string, runId: string, ext: string): string {
-  return `geo-dx-${safeFileName(kind, "report")}-${safeFileName(brandName)}-${safeFileName(runId, "run")}.${ext}`;
+  // 文件名是客户会看到的（下载后、转发时）——不要把内部 runId 全量写进去。
+  // `dx_20261128054230_9tmtqb` 这类 id 是我们的对账键，客户只需要一个能报给客服的短号。
+  // 规则：去掉 `dx_<14位时间戳>_` 前缀，取剩余部分；不是该格式时退回末 8 位。
+  const stripped = safeFileName(runId, "run").replace(/^dx_\d{14}_/, "");
+  const shortId = stripped.slice(-8) || "run";
+  return `geo-dx-${safeFileName(kind, "report")}-${safeFileName(brandName)}-${shortId}.${ext}`;
 }

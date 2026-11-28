@@ -45,6 +45,30 @@ const GATE_TEXT: Record<GateVerdict["status"], string> = {
   skipped: "未执行：样本不足",
 };
 
+/** 状态值本身是内部枚举（queued/running…），客户看到中文才读得懂 */
+const JOB_STATUS_TEXT: Record<string, string> = {
+  queued: "排队中",
+  running: "运行中",
+  succeeded: "已完成",
+  failed: "失败",
+};
+
+// 阶段名与状态是内部实现词（collect/stats/gate、running/pending），
+// 客户看不懂也不该看到英文枚举——与 /start 页保持同一套中文（那边早有映射，这边漏了）。
+const STAGE_LABEL: Record<string, string> = {
+  collect: "采集",
+  stats: "统计",
+  gate: "闸口",
+};
+
+const STATUS_LABEL: Record<string, string> = {
+  queued: "排队中",
+  pending: "等待中",
+  running: "执行中",
+  succeeded: "已完成",
+  failed: "失败",
+};
+
 function pct(value: number | null): string {
   // 没有数值时写「未测」而不是「—」：本项目对外承诺过
   // 「没测就说没测，不显示 0%」（README / types.ts），
@@ -139,7 +163,9 @@ export default async function ResultPage({
         </div>
         <h1>报告还没生成</h1>
         <p className="lede">
-          作业 <code className="mono">{job.id}</code> 当前状态是 <strong>{job.status}</strong>。
+          作业号 <code className="mono">{job.id}</code> · 当前状态{" "}
+          <strong>{JOB_STATUS_TEXT[job.status] ?? job.status}</strong>。
+          需要协助时把这个作业号给我们，就能直接定位到这一单。
         </p>
         {job.error && (
           <p className="note note--warn">
@@ -149,8 +175,8 @@ export default async function ResultPage({
         <div className="stages" style={{ marginTop: 20 }}>
           {Object.entries(job.stages).map(([name, stage]) => (
             <div className="stage" key={name}>
-              <span className="stage-name">{name}</span>
-              <span className="pill">{stage.status}</span>
+              <span className="stage-name">{STAGE_LABEL[name] ?? name}</span>
+              <span className="pill">{STATUS_LABEL[stage.status] ?? stage.status}</span>
               <span className="muted">{stage.note ?? ""}</span>
             </div>
           ))}
@@ -160,6 +186,25 @@ export default async function ResultPage({
   }
 
   const report = job.report;
+
+  // warnings 里混了两类东西：
+  //   客户该知道的——分母里装了什么（几条明确拒答）、本次有没有引用域名可查；
+  //   纯内部运维的——「以下引擎未配置 API Key…」「补齐后重跑会得到更稳的结论」，
+  //   那是我们的 key 覆盖度，客户看到只会困惑"你们连引擎都没配齐"。
+  // 页面只展示前者；后者留给服务端日志与内部面板。
+  const visibleWarnings = report.warnings.filter(
+    (warning) => !/API Key|未配置|补齐后重跑/.test(warning),
+  );
+
+  // 传给客户端组件的 props 会被 Next 序列化进 HTML 的 RSC payload，
+  // 客户查看网页源码就能读到。所以这里同时剥掉：
+  //   cost.note —— 只用于给我们算账；
+  //   warnings  —— 只保留客户可见的那部分（否则内部运维话术会原样躺进源码）。
+  const reportForClient = {
+    ...report,
+    cost: { ...report.cost, note: "" },
+    warnings: visibleWarnings,
+  };
   // 归档事实 = 「本次从云端取回」或「收官时推送成功」，而不是「配置里填了地址」
   const archived = Boolean(job.cloudArchived) || fromCloud;
   // 签名密钥固定到环境变量，重启后旧 ?t= 才仍然有效
@@ -183,12 +228,15 @@ export default async function ResultPage({
 
       <div className="result-head">
         <h1 style={{ margin: 0 }}>{report.brandName} · AI 可见度诊断</h1>
-        <DownloadReportButton report={report} token={token ?? ""} />
+        {/* report 传给客户端组件会被序列化进 HTML 的 RSC payload（客户查看源码可见），
+            所以这里先剥掉成本说明：cost.note 是给我们算账的。 */}
+        <DownloadReportButton report={reportForClient} token={token ?? ""} />
         <ShareLinkButton />
       </div>
+      {/* 这行只给客户读，所以不放内部作业号（dx_ 开头的 runId）：客户用不上它，
+          而它是我们的内部唯一标识。时间 + 行业才是这一行要传达的信息。 */}
       <p className="lede">
-        作业 <code className="mono">{report.runId}</code> · {new Date(report.createdAt).toLocaleString("zh-CN")} ·{" "}
-        {report.industry ?? "未注明行业"}
+        {new Date(report.createdAt).toLocaleString("zh-CN")} · 行业：{report.industry ?? "未注明行业"}
         {report.categoryTerm ? ` / ${report.categoryTerm}` : ""}
       </p>
 
@@ -449,17 +497,20 @@ export default async function ResultPage({
             <li key={limit}>{limit}</li>
           ))}
         </ul>
-        {report.warnings.length > 0 && (
+        {visibleWarnings.length > 0 && (
           <>
             <h3 style={{ marginTop: 18 }}>本次提示</h3>
             <ul className="plain">
-              {report.warnings.map((warning) => (
+              {visibleWarnings.map((warning) => (
                 <li key={warning}>{warning}</li>
               ))}
             </ul>
           </>
         )}
-        <p className="note">{report.cost.note}</p>
+        {/* 这里原本渲染 report.cost.note（「共发出 N 次 AI 调用…按各平台公开价格自行结算」）。
+            那是给我们算账用的：客户读到「16 次调用 / 自行结算」只会以为买到的是调用次数，
+            或困惑于结算方式。report.cost 这个数据结构本身保留（内部成本记录），
+            只是不再出现在客户页面上；调用量透明度由上方「计划/执行/有效」承担。 */}
       </div>
 
       {/* ---------- 留资（可选，不阻断下载） ---------- */}

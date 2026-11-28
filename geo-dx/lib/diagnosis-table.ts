@@ -435,7 +435,7 @@ function stabilityRow(report: DiagnosisReport): DiagnosisRow {
         verdict: "medium",
         conclusion: "闸口通过了，但两组各有样本偏少：一致性证据只算初步",
         basis: `每组最少 ${minGroup} 条（门槛 ${STABILITY_MIN_GROUP}），而闸口 Jaccard 门槛本身只有 ${gate.thresholds.minJaccard}——小组样本很容易凑到「通过」`,
-        action: "加轮次到 3 轮，让两组各 ≥4 条再复测一次，才敢对外说「稳」",
+        action: "把轮次加到 3 轮、每组做到 ≥4 条，再复测一次，稳定性结论才站得住",
       };
     }
     return {
@@ -448,8 +448,8 @@ function stabilityRow(report: DiagnosisReport): DiagnosisRow {
         : "旧口径（跨厂商）闸口通过，但这不等于「同引擎重跑也稳」；要对外承诺稳定性，需按同引擎 A/B 重算",
       basis: `${scopeNote}：${gate.reason}`,
       action: sameEngine
-        ? "可以拿去汇报；跨厂商的结论仍只作探索，别混着说"
-        : "用当前版本重跑一次（会按同引擎 A/B 分组），拿到 same_engine 结论后再对外说「稳」",
+        ? "同引擎的这份结论可以直接引用；跨厂商重叠度属于另一个口径，引用时请分开标注，两者不能互相替代"
+        : "用当前版本重跑一次（会按同引擎 A/B 分组），拿到同引擎对比的结论后，稳定性才适合引用",
     };
   }
   if (gate.status === "rejected") {
@@ -621,11 +621,11 @@ function headlineOf(verdict: DiagnosisVerdict, report: DiagnosisReport): string 
     return `AI 已经稳定看见你（${pct(report.mentionRate.p)}，n = ${report.mentionRate.n}）——这版可以直接对外引用`;
   }
   if (verdict === "medium") {
-    return "AI 有时能看到你，但结论只能内部参考：别拿公开报告里的一句话对外承诺";
+    return "AI 有时能看到你：这份结论够用来排优先级；要对外引用具体数字，建议先把样本补齐再复述";
   }
   // 「弱」有两种：真的看不见，或者看见了但站不住（稳定性/样本拖累）——后者说成看不见就是撒谎。
   if (report.mentionRate.p !== null && report.mentionRate.p >= VISIBILITY_MEDIUM) {
-    return "AI 会提到你，但这个结论现在站不住（稳定性或样本不够）：先补证据，别急着对外";
+    return "AI 会提到你，但这个结论目前站不住（稳定性或样本不够）：先补上证据，再用于对外引用";
   }
   return "AI 基本看不到你：这是最该先解决的问题，先做「有没有」，再谈「稳不稳」";
 }
@@ -681,7 +681,8 @@ export function diagnosisCsv(table: DiagnosisTable): string {
     ["维度", "实测", "判定", "结论", "依据", "建议动作"],
     ...table.rows.map((row) => [row.label, row.metric, VERDICT_LABEL[row.verdict], row.conclusion, row.basis, row.action]),
     [],
-    [`诊断对象：${table.brandName}`, `作业：${table.runId}`, `整表判定：${VERDICT_LABEL[table.verdict]}`, table.headline],
+    // 不写 table.runId：dx_… 是内部作业号，CSV 是客户会下载、转发的东西，带上它没有好处
+    [`诊断对象：${table.brandName}`, `整表判定：${VERDICT_LABEL[table.verdict]}`, table.headline],
     ["口径：所有比率的分母都是「有效回答数」；n = 0 记「不可判」，不记 0%。"],
   ];
   return CSV_BOM + toCsv(rows);

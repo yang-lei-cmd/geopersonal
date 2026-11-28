@@ -12,7 +12,7 @@
 //      等于把签名机制让给了任何人（审计 P1-8）。
 // ============================================================
 import Link from "next/link";
-import { adminGateConfigured, adminGateMessage, adminTokenMatches } from "@/lib/admin-gate";
+import { adminGateMessage, adminTokenMatches } from "@/lib/admin-gate";
 import { isAdminSession } from "@/lib/admin-session";
 import { listJobs } from "@/lib/store";
 import { listCloudJobs } from "@/lib/persist";
@@ -91,19 +91,19 @@ export default async function HistoryPage({
 
       <h1>历史报告</h1>
       <p className="lede">
-        列出本机与云端已跑过的诊断作业（合并去重，最多显示最近 200 条），点击「查看报告」打开详细报告。
-        报告保留 30 天、过期自动删除（本地与云端同时清理）；链接带签名，作业 id 本身无法直接打开报告。
+        列出已跑过的诊断作业（最多显示最近 200 条），点击「查看报告」打开详细报告。
+        报告保留 30 天、过期自动删除；链接带签名，作业 id 本身无法直接打开报告。
       </p>
 
       {!allowed && (
         <div className="card">
-          <p className="muted">{adminGateMessage("page")}</p>
-          {!adminGateConfigured() && (
-            <p className="muted">
-              说明：这一页会列出所有客户品牌与提及率，也是报告签名的发放点，因此默认关闭；
-              配置口令后同一条地址带上 ?token= 即可打开。
-            </p>
-          )}
+          {/* 这里是客户也能点到的入口：文案只用 customer 档，不出现 /admin、env 名、?token=。
+              管理模式的技术提示由 adminGateMessage("admin") 负责，不走这一页。 */}
+          <p className="muted">{adminGateMessage("customer")}</p>
+          <p className="muted">
+            这一页集中展示历次诊断记录与报告入口（含其他客户的诊断信息），因此需要授权才能查看。
+            如果您是这份报告的委托方，请联系我们开通查看权限。
+          </p>
         </div>
       )}
 

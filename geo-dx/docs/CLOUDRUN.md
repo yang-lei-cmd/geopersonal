@@ -53,10 +53,16 @@ Move-Item E:\geo\geo-dx\.env.local E:\geo\.geo-dx-env.local.bak
 
 # 2) 本地门禁（必须全绿）
 cd E:\geo\geo-dx
-node .\node_modules\typescript\bin\tsc --noEmit --incremental false
 node scripts/check-egress.mjs
 node .\node_modules\tsx\dist\cli.mjs --test tests/*.test.mts
 node .\node_modules\next\dist\bin\next build
+node .\node_modules\typescript\bin\tsc --noEmit --incremental false
+
+#   ⚠️ 顺序不能反：tsc 必须在 next build 之后。
+#   本项目 tsconfig.include 含 .next/types/**/*.ts，干净检出时这些文件还不存在，
+#   先跑 tsc 会报一堆 TS6053（实测 22 条）——那不是类型错误，是 next build 才生成它们。
+#   另外 MCP deploy 返回的 buildId 可能是上一次的：判断是否上线要看
+#   getDeployRecords 里新 DeployId 的 FlowRatio 是否为 100，或直接验线上内容。
 
 # 3) 部署（MCP：manageCloudRun action=deploy，targetPath=E:\geo\geo-dx）
 #    构建约 5–7 分钟；完成后用 getDeployRecords 确认新 DeployId 的 FlowRatio=100

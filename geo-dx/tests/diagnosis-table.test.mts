@@ -394,7 +394,8 @@ function parseCsv(text: string): string[][] {
 
 test("CSV 遇到品牌名里的逗号与引号，仍能按列还原", () => {
   const tricky = '蔚来,汽车"特别"版';
-  const csv = diagnosisCsv(buildDiagnosisTable(report({ brandName: tricky })));
+  const table = buildDiagnosisTable(report({ brandName: tricky }));
+  const csv = diagnosisCsv(table);
   assert.ok(csv.startsWith(CSV_BOM), "CSV 必须带 BOM，否则 Excel 打开是乱码");
   const rows = parseCsv(csv.slice(CSV_BOM.length));
   assert.deepEqual(rows[0], ["维度", "实测", "判定", "结论", "依据", "建议动作"]);
@@ -402,6 +403,9 @@ test("CSV 遇到品牌名里的逗号与引号，仍能按列还原", () => {
   assert.equal(dataRows.length, 6);
   for (const row of dataRows) assert.equal(row.length, 6, `每行都必须 6 列：${row.join(" | ")}`);
   assert.ok(rows.flat().includes(`诊断对象：${tricky}`), "品牌名必须原样还原");
+  // CSV 是客户会下载、转发的东西：内部作业号（dx_…）不该出现在里面
+  assert.ok(!csv.includes("作业："), "CSV 里不该再有「作业：dx_…」那一格");
+  assert.ok(!csv.includes(table.runId), `CSV 漏出内部作业号：${table.runId}`);
 });
 
 // ============================================================
@@ -559,4 +563,40 @@ test("题面不含品牌名时不出现 priming 提示（不能无中生有）",
   const row = rowOf(buildDiagnosisTable(clean), "competition");
   assert.doesNotMatch(row.metric, /题面自带品牌名/);
   assert.doesNotMatch(row.basis, /题面直接写了品牌名/);
+});
+
+// ============================================================
+// 客户可见文案（review 反馈）：诊断表是给客户看的东西。
+// 里面写「只能内部参考」「别拿公开报告里的一句话对外承诺」「拿去汇报」，
+// 客户读完只会想「那我买的这份报告到底能干什么」——既失礼，也和报告本身的价值矛盾。
+// 要的是**说清能用到什么程度**，不是**叫你别用**。
+// ============================================================
+
+test("整表判定与建议动作不出现内部口吻：内部参考 / 别拿 / 别混着说 / 汇报", () => {
+  const BANNED = ["内部参考", "别拿", "别混着说", "汇报"];
+  const scan = (text: string, label: string) => {
+    for (const word of BANNED) {
+      assert.ok(!text.includes(word), `${label} 出现内部口吻「${word}」：${text}`);
+    }
+  };
+
+  // 中档整表判定：可见度强但闸口 rejected → 整表 medium，走的正是被点名的那一句
+  const medium = buildDiagnosisTable(report({ gate: { ...PASSED_GATE, status: "rejected", reason: "两批对不上" } }));
+  assert.equal(medium.verdict, "medium");
+  scan(medium.headline, "整表判定（中档）");
+
+  // 同引擎闸口通过时的稳定性建议动作（原句：可以拿去汇报…别混着说）
+  const passed = buildDiagnosisTable(report());
+  scan(rowOf(passed, "stability").action, "稳定性建议动作");
+
+  // 六行的结论与动作一起扫一遍，避免只改到被点名的那两句、别的行还留着同样的口吻
+  for (const row of [...passed.rows, ...medium.rows]) {
+    scan(row.conclusion, `${row.label}·结论`);
+    scan(row.action, `${row.label}·建议动作`);
+  }
+
+  // 删词不是目的：中档判定仍要说清「能用到什么程度」与前提，不能改成一句好听话
+  assert.match(medium.headline, /(优先级|引用|样本)/, `中档判定要说清用途与前提：${medium.headline}`);
+  // 稳定性动作仍要保住「两个口径不能混」这条信息，只是换成客户读得懂的说法
+  assert.match(rowOf(passed, "stability").action, /口径/, rowOf(passed, "stability").action);
 });

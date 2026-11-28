@@ -246,33 +246,32 @@ export default function HomePage(): React.ReactElement {
 
       <div className="card">
         <div className="card-head">
-          <h2>引擎状态</h2>
+          {/* 客户只需要知道「这次有几家 AI 参与」。
+              哪家配了 key、总共支持几家，是我们的运维覆盖度，不该印在客户面前
+              （原来写的是「2 / 7 已配置」，等于逐行告诉客户我们缺哪 5 家）。 */}
+          <h2>参与本次检测的 AI</h2>
           {engines ? (
             <span className={`pill ${engines.ready > 0 ? "pill--ok" : "pill--bad"}`}>
-              {engines.ready} / {engines.total} 已配置
+              已连接 {engines.ready} 家
             </span>
           ) : (
             <span className="pill">读取中…</span>
           )}
         </div>
         <div className="bars">
-          {(engines?.items ?? []).map((item) => (
-            <div key={item.id} className="bar-row">
-              <span className="bar-label">{item.name}</span>
-              <span className="muted">
-                {item.configured ? "已配置" : "未配置"}
-              </span>
-              <span className={`bar-value pill ${item.configured ? "pill--ok" : ""}`}>
-                {item.configured ? "就绪" : "跳过"}
-              </span>
-            </div>
-          ))}
-          {!engines && <div className="muted">正在读取引擎配置…</div>}
+          {(engines?.items ?? [])
+            .filter((item) => item.configured)
+            .map((item) => (
+              <div key={item.id} className="bar-row">
+                <span className="bar-label">{item.name}</span>
+                <span className="bar-value pill pill--ok">就绪</span>
+              </div>
+            ))}
+          {!engines && <div className="muted">正在读取…</div>}
         </div>
         {engines && engines.ready === 0 && (
           <p className="note note--warn">
-            一家都没配 key，提交会直接失败。在项目根目录的 <code className="mono">.env.local</code> 里填
-            至少一个 <code className="mono">*_API_KEY</code> 再重试。
+            暂时没有可用的 AI 平台，本次提交会失败。请稍后重试，或直接联系我们。
           </p>
         )}
       </div>
@@ -357,18 +356,18 @@ export default function HomePage(): React.ReactElement {
       </div>
 
       <div className="card">
-        <h2>采样口径</h2>
+        {/* 「口径」是我们的内部术语；客户只需要知道「怎么测的、要多久」 */}
+        <h2>检测方式</h2>
         {free?.freeMode ? (
           <>
             <p className="muted" style={{ margin: "0 0 10px" }}>
-              免费档固定 <strong>2 轮</strong>、最多 <strong>4 题</strong>（品类词留空时只跑品牌直问），
-              {engines?.ready ?? 0} 家引擎参与。题面是中性开放题，
-              不含「请推荐某某」这类引导词——否则测的是我们的提问技巧，不是客户在市场里的真实可见度。
+              固定 <strong>2 轮</strong>、最多 <strong>4 题</strong>，由 {engines?.ready ?? 0} 家 AI 参与。
+              问题按客户会问的原话设计，不含「请推荐某某」这类引导词——否则测的是提问技巧，不是真实可见度。
             </p>
             <p className="note">
-              本次计划：<strong>{planned.count}</strong> 题 × <strong>2</strong> 轮 ×{" "}
-              <strong>{engines?.ready ?? 0}</strong> 家 = <strong>{planned.callCount}</strong> 次 AI 调用
-              （串行执行，预计 1–3 分钟）。
+              本次共 <strong>{planned.count}</strong> 题 × <strong>2</strong> 轮 ×{" "}
+              <strong>{engines?.ready ?? 0}</strong> 家 = <strong>{planned.callCount}</strong> 条回答
+              （约 1–3 分钟）。
             </p>
           </>
         ) : (
@@ -418,8 +417,8 @@ export default function HomePage(): React.ReactElement {
 
         <p className="note">
           本次计划：<strong>{planned.count}</strong> 题 × <strong>{rounds}</strong> 轮 ×{" "}
-          <strong>{engines?.ready ?? 0}</strong> 家 = <strong>{planned.callCount}</strong> 次 AI 调用
-          （串行执行，预计 1–4 分钟）。
+          <strong>{engines?.ready ?? 0}</strong> 家 = <strong>{planned.callCount}</strong> 条回答
+          （约 1–4 分钟）。
         </p>
           </>
         )}
@@ -453,7 +452,8 @@ export default function HomePage(): React.ReactElement {
                     ? "开始免费诊断"
                     : "开始诊断"}
           </button>
-          {jobId && <span className="mono muted">作业 {jobId}</span>}
+          {/* 内部 runId 不给客户看：客户需要的是一个能给客服报的短号 */}
+          {jobId && <span className="muted">报告号 {jobId.slice(-6)}</span>}
         </div>
       </div>
 

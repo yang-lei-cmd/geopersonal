@@ -4,7 +4,7 @@ import "./globals.css";
 export const metadata: Metadata = {
   title: "geo-dx · AI 可见度诊断",
   description:
-    "只用各家 AI 平台的直连 API，测「客户问 AI 时，它会不会提到你」——带采样口径、Wilson 区间、交叉校验闸口与逐条证据。",
+    "只用各家 AI 平台的直连 API，测「客户问 AI 时，它会不会提到你」——报告含提及率与 95% 置信区间、一致性校验、逐条回答原文。",
 };
 
 export default function RootLayout({ children }: { children: React.ReactNode }): React.ReactElement {

@@ -430,6 +430,33 @@ summary::-webkit-details-marker {
   border-top: 1px dashed var(--line);
 }
 
+/* 「明确拒答」的条目：只给结论、不可展开。
+   卡片外观与 details 一致，但不带展开箭头，视觉上明确"这里没有更多内容"。 */
+.evidence-flat {
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 10px 14px;
+  background: #fff;
+  font-size: 13.5px;
+  display: flex;
+  gap: 10px;
+  align-items: baseline;
+  flex-wrap: wrap;
+  cursor: default;
+}
+
+.evidence-flat + .evidence-flat,
+.evidence-flat + details,
+details + .evidence-flat {
+  margin-top: 8px;
+}
+
+/* 说明为什么这条不可展开——不能让客户以为"点不动是坏了" */
+.evidence-flat-note {
+  margin-left: auto;
+  font-size: 12.5px;
+}
+
 /* ---------- 提示 ---------- */
 .note {
   font-size: 13px;

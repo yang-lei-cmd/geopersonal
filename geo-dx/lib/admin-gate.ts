@@ -65,14 +65,35 @@ export function isAdminAuthorized(request: Request): boolean {
   return hasAdminSessionCookie(request);
 }
 
-/** 页面/接口统一话术，避免各自编一套 */
-export function adminGateMessage(kind: "page" | "api"): string {
+/**
+ * 受众：同一道闸门，看页面的人和调接口的人不是同一批人，话术必须分开。
+ *   customer —— 客户可能点到的页面（/history）。只说「需要授权」+ 一条真实的求助方式，
+ *               **不得出现** /admin、GEO_ADMIN_TOKEN、?token=：那是把鉴权机制印在客户面前，
+ *               等于告诉任何点进来的人「有这么几个口子」，其中 ?token= 还是可试的旁路。
+ *   api      —— /api/jobs、/api/admin/* 的 JSON 错误体，读它的是脚本与运维，保留可直接照做的细节。
+ *   admin    —— 管理侧自己的提示（/admin）。管理员本来就要登录，技术细节对他有用，不该删。
+ * 旧的 "page" 档已删除：它把「页面」与「管理员页面」混成一个词，
+ * 而 /history 恰恰是客户入口——受众必须由调用点显式声明，而不是按「是不是页面」猜。
+ */
+export type AdminGateAudience = "customer" | "api" | "admin";
+
+/**
+ * 统一话术。缺省 = customer：万一有人漏传受众，朝「不泄漏」的方向失败，
+ * 而不是把管理员提示印到客户脸上。
+ */
+export function adminGateMessage(audience: AdminGateAudience = "customer"): string {
+  if (audience === "customer") {
+    // 客户版：不解释实现，也不编「维护中」这种假话——如实说「要授权」，并给一条真能走通的路。
+    return adminGateConfigured()
+      ? "历史报告需要授权访问：请用我们发给您的专属链接打开；如需开通查看权限，请联系我们。"
+      : "历史报告需要授权访问：当前还没有为这个站点开通查看权限。如需查看，请联系我们。";
+  }
   if (!adminGateConfigured()) {
-    return kind === "page"
+    return audience === "admin"
       ? "历史列表默认关闭：在环境变量里设置 GEO_ADMIN_TOKEN=<长随机串> 后重启，再访问 /admin/login 登录。"
       : "运维接口默认关闭：未配置 GEO_ADMIN_TOKEN。";
   }
-  return kind === "page"
+  return audience === "admin"
     ? "需要管理员凭据：先到 /admin 登录（口令 = GEO_ADMIN_TOKEN），或在地址后加 ?token=<该串>。"
     : "需要管理员凭据（x-admin-token / ?token= / 后台登录 cookie）。";
 }
