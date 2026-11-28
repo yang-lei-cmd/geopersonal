@@ -104,6 +104,13 @@ async function handleEvent(event) {
   const secret = process.env.TOKEN_SECRET;
   if (!secret) return resp(500, { ok: false, code: 'SERVER_MISCONFIG', message: '环境变量 TOKEN_SECRET 未配置' });
 
+  // 体积闸门：这是唯一免凭据入口，必须在 JSON.parse 之前拦住超大 body
+  const rawLen = event && event.body == null ? 0
+    : (event.isBase64Encoded ? Math.floor(String(event.body).length * 0.75) : Buffer.byteLength(String(event.body), 'utf8'));
+  if (rawLen > 64 * 1024) {
+    return resp(413, { ok: false, code: 'PAYLOAD_TOO_LARGE', message: '请求体过大' });
+  }
+
   const body = parseBody(event);
   const username = String(body.username || '').trim().toLowerCase();
   const password = String(body.password || '');
@@ -135,6 +142,26 @@ async function handleEvent(event) {
         ok: false,
         code: 'LOGIN_LOCKED',
         message: '同一 IP 连续登录失败 ' + MAX_FAILS + ' 次，已锁定 10 分钟，请稍后再试'
+      });
+    }
+
+    // 1.5) 全站兜底桶：换用户名可绕过按账号的锁定，这里再按 IP 限总失败数
+    const ipRes = await db
+      .from('operation_logs')
+      .select('id,detail')
+      .eq('action', 'login_failed')
+      .gte('created_at', since)
+      .order('created_at', { ascending: false })
+      .limit(500);
+    if (ipRes.error) throw ipRes.error;
+    const ipFails = (ipRes.data || []).filter(function (r) {
+      return r && r.detail && String(r.detail.ip || '') === ip;
+    }).length;
+    if (ipFails >= 20) {
+      return resp(429, {
+        ok: false,
+        code: 'LOGIN_LOCKED',
+        message: '该 IP 失败次数过多，已锁定 10 分钟，请稍后再试'
       });
     }
 

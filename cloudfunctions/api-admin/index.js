@@ -226,7 +226,7 @@ async function writeLog(actor, action, targetType, targetId, detail) {
     });
   } catch (e) {
     // 审计写失败不再静默：至少进服务端日志，便于事后核对「留痕丢失」
-    console.error('[audit] writeLog failed:', action, 'target=' + String(target || '').slice(0, 60),
+    console.error('[audit] writeLog failed:', action, 'target=' + String(targetId || '').slice(0, 60),
       String((e && (e.message || e)) || '').slice(0, 200));
   }
 }
@@ -929,7 +929,13 @@ function leadFilters(q, body) {
   const kw = body.keyword ? escapeLike(String(body.keyword).replace(/[(),]/g, ' ').trim()) : '';
   if (kw) {
     const like = '%' + kw + '%';
-    out = out.or(['brand_name.ilike.' + like, 'phone.ilike.' + like, 'email.ilike.' + like, 'contact_name.ilike.' + like].join(','));
+    // 只匹配非 PII 列：若把 phone/email 下推到 SQL，editor 可用 keyword + total
+    // 做子串 oracle 逐位还原明文（打码就失去意义），且这条路径不写审计
+    out = out.or([
+      'brand_name.ilike.' + like,
+      'industry.ilike.' + like,
+      'question.ilike.' + like
+    ].join(','));
   }
   return out;
 }
@@ -1076,8 +1082,11 @@ async function log_list(actor, body) {
 }
 
 const ADMIN_ONLY = ['user_list', 'user_create', 'user_update', 'user_reset_password', 'user_set_status', 'log_list', 'lead_reveal'];
-const CONTENT_ACTIONS = [
-  'content_list',
+
+// 读动作：viewer 起可用（打码/脱敏在各自的 handler 内完成）
+const READ_ACTIONS = ['content_list', 'lead_list', 'lead_export', 'job_list', 'job_detail'];
+// 写动作：editor 起
+const WRITE_ACTIONS = [
   'content_create',
   'content_update',
   'content_delete',
@@ -1088,15 +1097,12 @@ const CONTENT_ACTIONS = [
   'export_job_step',
   'export_job_status',
   'export_job_download',
-  'export_job_finalize',
-  'lead_list',
-  'lead_export',
-  'lead_reveal',
-  'job_list',
-  'job_detail'
+  'export_job_finalize'
 ];
+// 自助动作：任意已登录用户（内部自带「只能操作自己」的守卫）
+const SELF_ACTIONS = ['revoke_sessions'];
 
-const HANDLERS = {
+const HANDLERS = Object.assign(Object.create(null), {
   user_list: user_list,
   user_create: user_create,
   user_update: user_update,
@@ -1121,7 +1127,7 @@ const HANDLERS = {
   job_list: job_list,
   job_detail: job_detail,
   log_list: log_list
-};
+});
 
 async function handleEvent(event) {
   // 定时触发器：无 token，自推进所有 pending/running 的导出任务
@@ -1158,8 +1164,10 @@ async function handleEvent(event) {
     if (!actor || actor.status !== 'active') {
       return resp(401, { ok: false, code: 'UNAUTHORIZED', message: '账号不存在或已停用' });
     }
+    const storedHash = actor.password_hash;
+    delete actor.password_hash; // actor 后续会交给 handler，绝不让摘要留在对象里
     // 口令指纹校验：改密码后旧 token 立即失效
-    if (!payload.pv || payload.pv !== pwdFingerprint(actor.password_hash)) {
+    if (!payload.pv || payload.pv !== pwdFingerprint(storedHash)) {
       return resp(401, { ok: false, code: 'UNAUTHORIZED', message: '登录已过期，请重新登录' });
     }
 
@@ -1170,14 +1178,20 @@ async function handleEvent(event) {
     }
 
     const action = String(body.action || '');
-    const handler = HANDLERS[action];
+    // 只认自有属性：HANDLERS 已改成无原型对象，双保险防止 constructor/toString 之类穿透
+    const handler = Object.prototype.hasOwnProperty.call(HANDLERS, action) ? HANDLERS[action] : null;
     if (!handler) return resp(400, { ok: false, code: 'UNKNOWN_ACTION', message: '未知 action: ' + action });
 
     if (ADMIN_ONLY.indexOf(action) >= 0 && actor.role !== 'admin') {
       return resp(403, { ok: false, code: 'FORBIDDEN', message: '需要 admin 权限' });
     }
-    if (CONTENT_ACTIONS.indexOf(action) >= 0 && actor.role !== 'admin' && actor.role !== 'editor') {
+    if (WRITE_ACTIONS.indexOf(action) >= 0 && actor.role !== 'admin' && actor.role !== 'editor') {
       return resp(403, { ok: false, code: 'FORBIDDEN', message: '需要 admin/editor 权限' });
+    }
+    if (READ_ACTIONS.indexOf(action) < 0 && WRITE_ACTIONS.indexOf(action) < 0 &&
+        ADMIN_ONLY.indexOf(action) < 0 && SELF_ACTIONS.indexOf(action) < 0) {
+      // 默认拒绝：新增 handler 必须显式登记角色，漏登记不会再"默默放行"
+      return resp(403, { ok: false, code: 'FORBIDDEN', message: '该操作未授权' });
     }
 
     const data = await handler(actor, body);

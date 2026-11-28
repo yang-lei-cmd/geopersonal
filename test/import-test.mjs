@@ -13,7 +13,7 @@ async function post(path, body) {
 }
 
 (async () => {
-  const login = await post('/api-login', { username: 'admin', password: 'TcbAdmin#2026' });
+  const login = await post('/api-login', { username: process.env.QA_ADMIN_USER || 'admin', password: process.env.QA_ADMIN_PASSWORD || '' });
   const token = login.json.token;
 
   const csv = [

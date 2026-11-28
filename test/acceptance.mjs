@@ -23,7 +23,7 @@ function short(s, n) {
   const out = {};
 
   // 1) 登录
-  const login = await post('/api-login', { username: 'admin', password: 'TcbAdmin#2026' });
+  const login = await post('/api-login', { username: process.env.QA_ADMIN_USER || 'admin', password: process.env.QA_ADMIN_PASSWORD || '' });
   out.login = { status: login.status, ok: login.json && login.json.ok, tokenPrefix: login.json && login.json.token ? login.json.token.slice(0, 24) + '…' : null, user: login.json && login.json.user };
   token = (login.json && login.json.token) || '';
 

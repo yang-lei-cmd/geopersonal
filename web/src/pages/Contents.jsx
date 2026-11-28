@@ -1,6 +1,6 @@
-﻿import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { Table, Button, Space, Input, Select, Tag, Modal, Form, message, Popconfirm } from 'antd';
-import { admin } from '../api.js';
+import { admin, currentUser } from '../api.js';
 
 const STATUS_OPTIONS = [
   { value: 'draft', label: '草稿' },
@@ -171,6 +171,8 @@ export default function Contents() {
       title: '操作',
       width: 300,
       render: (_, row) => {
+        // viewer 只读：后端会 403，这里直接不给写入口
+        if (currentUser() && currentUser().role === 'viewer') return <Tag>只读</Tag>;
         const canEdit = row.can_edit !== false;
         return (
           <Space size="small">
@@ -230,7 +232,9 @@ export default function Contents() {
           style={{ width: 140 }}
         />
         <Button type="primary" onClick={search}>查询</Button>
-        <Button onClick={openCreate}>新建内容</Button>
+        {(!currentUser() || currentUser().role !== 'viewer') && (
+          <Button onClick={openCreate}>新建内容</Button>
+        )}
       </Space>
       <Table
         rowKey="id"

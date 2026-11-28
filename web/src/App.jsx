@@ -30,12 +30,14 @@ export default function App() {
   }
 
   const isAdmin = user.role === 'admin';
+  // 角色 → 可见页面：viewer 只读（内容/线索/诊断），editor 加导入导出，admin 再加用户与日志
+  const canWrite = isAdmin || user.role === 'editor';
   const items = [
     isAdmin ? { key: 'users', label: '用户管理' } : null,
     { key: 'contents', label: '内容管理' },
     { key: 'leads', label: '线索管理' },
     { key: 'jobs', label: '诊断记录' },
-    { key: 'transfer', label: '导入导出' },
+    canWrite ? { key: 'transfer', label: '导入导出' } : null,
     isAdmin ? { key: 'logs', label: '操作日志' } : null
   ].filter(Boolean);
 
