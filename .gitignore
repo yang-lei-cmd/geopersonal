@@ -68,3 +68,11 @@ dsh-model-fallback/
 /data/
 # 测试用本地密钥（仅本机存在）
 test/.env.test
+
+# ---- 密钥与审核产物的兜底规则（2026-11-28 安全审核后补）----
+# 发版流程会把 .env.local 移成 *.local.bak（见 docs/CLOUDRUN.md），
+# 这类文件含真实 API key，绝不能进公开仓库。根 .gitignore 原来只挡 .env*，管不到它。
+*.local.bak
+*.local.bak.*
+# 审核/排查产物（含客户数据与内部结论）
+.dsh-review/
