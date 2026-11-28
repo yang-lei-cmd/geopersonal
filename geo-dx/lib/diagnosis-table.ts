@@ -570,7 +570,7 @@ function sampleRow(report: DiagnosisReport): DiagnosisRow {
 
   const action =
     verdict === "strong"
-      ? "存档 `samples.jsonl` 与 `evidence.md`，便于复核与复算"
+      ? "这次样本够用，可以把报告保存下来；过一两个月再测一次，能看出变化趋势"
       : verdict === "medium"
         ? tooFew
           ? `加轮次或加题面，把有效回答做到 ≥${DIAGNOSIS_MIN_N} 条，再对外引用具体数字`
