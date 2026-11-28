@@ -491,3 +491,72 @@ live 首轮跑出 `jaccard=0 → gate=rejected → 退回补采`，这不是不�
 ### 16.6 另一起事故：误覆盖已存在文件
 
 `lib/redfox-client.ts`（原有 `redfoxFetch`）被整体覆盖写坏，且该文件在 git 里是未跟踪状态（`??`），无法 checkout 恢复。**恢复方式**：从 `.next/server/app/api/submit/route.js` 的 webpack 模块里按源码还原（`REDFOX_PROXY_URL ?? "http://127.0.0.1:3300"`、可选 `REDFOX_PROXY_TOKEN` → `x-proxy-token`、`cache:"no-store"`），并用 tsc + 全量测试验证引用完整。教训：**写新模块前先确认目标路径不存在**，新增一律落在独立文件。
+
+---
+
+## 十七、只用直接 API、只用 AI 平台数据（口径收口）
+
+### 17.1 口径（客户定调，原文照录）
+
+> 「我们只用直接api，只用AI平台数据，用户也只要这些」
+
+这句话把产品边界一次性划定：**报告里的每一个数字，都必须来自 AI 平台对客户问题的真实回答**。内容平台语料、联网检索、第三方扫描服务，一律不算数——不是因为它们不准，而是因为它们不是同一件事，混在一张报告里就是口径造假。
+
+落地时确认了两个选择：
+
+| 决策点 | 选择 | 理由 |
+| --- | --- | --- |
+| 红狐（内容平台代理） | **停用但保留代码** | 物理删除会连带丢掉竞品/来源两条链路的实现，日后要恢复得重写；开关停用的回滚成本是 0，而「默认关」与「删掉」对客户的可见效果相同 |
+| 竞品对比 / 来源分布两个板块 | **换成 AI 口径** | 直接删掉会少两个卖点；换成 AI 口径反而更贴 GEO 本义——客户问的是「AI 提到我了吗」，不是「抖音上有多少条我的视频」 |
+
+### 17.2 三层守住（缺任何一层都能被绕开）
+
+口径写在文档里不算守住，必须让「不照做」在三个环节都过不去：
+
+1. **静态闸门** `geo-app/scripts/check-egress.mjs`（并入 `pnpm lint`，零依赖）
+   - 规则 A：源码里的 `https?://` 字面量，主机必须是 5 个 AI 直连 base、本机回环、或 RFC 6761/2606 保留域（`.test`/`.invalid`/`.example`/`.localhost`/`example.com`），否则报错；确需例外必须在该行或上一行写 `// egress-allow: <理由>`。注释行不参与判定（说明文字里的示例 URL 不是出网）。
+   - 规则 B：`lib/` 下出现裸 `fetch(` 的文件必须登记在 `EGRESS_SITES`，且**同一文件里必须出现 `assertEgressAllowed(` 或 `redfoxEnabled(`** ——「新写一条出网链路」这件事必须留下痕迹。
+   - 规则 C：登记表里的文件必须仍然存在（防止改名后登记表悄悄失效）。
+   - 白名单**不手抄**：脚本正则解析 `lib/egress.ts` 的 `AI_EGRESS_HOSTS`，避免「改一处、漏一处」。
+   - **不扫 `tests/` 与 `redfox-proxy/`**，理由写在文件头：测试里的 URL 是被处理的字符串语料（`hostOf("https://a.com/x")` 的输入），不是出网目标，扫它只会出 50+ 假阳性把真问题淹掉；`redfox-proxy` 是停用保留的独立服务，上游本来就是 `redfox.hk`。
+2. **运行期白名单** `geo-app/lib/egress.ts`
+   - `assertEgressAllowed(url, purpose)` 在**发请求前**校验实际地址，拦的是静态检查看不见的那条路：`GEO_ENGINE_CONFIG` 可以填任意 OpenAI 兼容 base，把第三方接进来。不放行就抛 `EgressBlockedError`（`code="EGRESS_BLOCKED"`），调用方按「未测」记账——**宁可这次调用失败，也不偷偷把客户问题发给第三方**。
+   - 接入点：`lib/engine-client.ts`（所有引擎直连的唯一出口）、`lib/deep-analysis.ts`（深度诊断走同一个 `callChat`）。
+3. **默认停用** `geo-app/lib/redfox-client.ts`
+   - `redfoxEnabled()` = `GEO_ENABLE_REDFOX === "1"`，缺省关；`redfoxFetch` 在关态直接 `RedfoxDisabledError`（`code="REDFOX_DISABLED"`），**一个请求都不发**。
+   - 连带的默认行为：`sourcesMode()` 直接返 `"off"`（不再问 `/sources`）；`/api/industries` 在关态直接返回内置表（`source:"builtin"`），行业下拉不再依赖代理存活。
+   - 回滚方式就一行：`GEO_ENABLE_REDFOX=1`。
+
+### 17.3 两个板块换成 AI 口径（分母必须写在脸上）
+
+| 板块 | 原来（已停用） | 现在 | 分母 / 判据 |
+| --- | --- | --- | --- |
+| 来源分布 | 各内容平台品牌内容量（`/sources`） | **AI 回答引用的域名分布** `lib/stats/citations.ts` | 分母 = **给出引用域名的回答数**（不是总回答数）；同一回答同一域名只算 1 次命中，链接数另记 `urls`；一条都没给 → `share=null`（未测），不是 0% |
+| 竞品对比 | 主品牌 vs 竞品的内容量占比 | **同批问题里 AI 回答提到了谁** `lib/stats/mentions.ts` | 分母 = 同一批有效回答（主品牌与竞品**同分母**才可横向比）；判据复用 `lib/judge.ts` 的唯一实现 `judgeBrandText`，明确拒答不计；`rate` 走 Wilson 95% 区间 |
+
+两处都写在页面脚注里，避免下游二次解释：
+
+- 引用域名分布：「同一回答可引用多个域名，各行占比之和可能大于 100%」；「本图不是平台内容量，也不是信源权威度排序」。
+- 竞品对比：「文本出现 ≠ 被推荐，更 ≠ 位次」——**不给位次、不给情感、不做主体消歧**，这三件写进注释是防止后来的人往里加。
+
+### 17.4 停用但保留（明确写下「还在、但不可达」）
+
+`fetchSourceDistribution`、`fetchCompetitorSource`、`loadCompetitors`、`mockResult` 与整条红狐 AI 搜索链路全部原样留在代码里；结果页对应的两张旧卡片改为「内容平台口径 · 已停用」并且**只有真的存在该口径数据时才渲染**。这样客户看到的报告里不会出现「一个空的旧板块」，回滚时也不用改页面。
+
+### 17.5 本轮验证（都是命令输出，不是推断）
+
+| 项 | 结果 |
+| --- | --- |
+| `pnpm lint` | exit 0 —— `[check-secrets] OK`、`[egress] OK —— 扫描 48 个文件、10 处 URL 字面量；白名单 5 个 AI 直连主机；出网登记点 3 个`、`tsc --noEmit` 无输出 |
+| `pnpm test` | **128 项全通过 / 0 失败**（新增 `tests/ai-only.test.mts` 6 项）。注：§16.5 记的「130/130」与当前实测不一致，以本行命令输出为准 |
+| `pnpm build` | `✓ Compiled successfully`，8 条路由，`/result/[id]` 9.64 kB / 首屏 112 kB |
+| 闸门有效性（探针实测） | 临时 `lib/__egress_probe.ts` 写 `https://search.thirdparty.cn/api` → `出网到非 AI 平台主机「search.thirdparty.cn」` exit 1；改成裸 `fetch(u)` → `出现 1 处 fetch( 调用未登记` exit 1；探针已删 |
+| free-audit 支线 | `python -m pytest tests -q` → **19 passed** |
+
+新增单测覆盖的正是「最容易事后被改回去」的四件事：白名单边界（含 `api.deepseek.com.evil.cn` 这种后缀伪装必须拒）、`EGRESS_BLOCKED` 错误码、停用态下 `fetch` 调用数为 0、以及两个 AI 口径的分母与去重规则。
+
+### 17.6 仍然没做 / 能力边界（不粉饰）
+
+1. **free-audit 支线（`website/free-audit/`）还剩一个第三方依赖**：官网体检维度由第三方 LLMention 提供，是全仓唯一不符合本节口径的地方。已做两件事——`fetch_citations` 默认改为 `False`（原来默认开启，会按 AI 回答里出现的**任意** URL 发真实 GET，等于「跟着 AI 的回答去爬全网」）；新增 `FREE_AUDIT_ALLOW_THIRD_PARTY`，设 `0` 时官网体检明确报 `THIRD_PARTY_DISABLED` 而不是静默降级或返回模拟数据（「没查」必须显示成「没查」）。**要不要连这一维度一起切掉是产品决策**：切了免费体检就少一块，所以默认仍为 `1`，等确认。
+2. **保留域的放行是刻意的**：`.test`/`.invalid`/`.localhost`/`example.com` 标准上不可解析，全量单测的桩全靠它们；放行它们不放行任何真实第三方。
+3. **停用不等于删除**：红狐相关代码仍在，只是默认不可达；`GEO_ENABLE_REDFOX=1` 可随时恢复。这条要在交接时说明，否则下一个人会以为代码是死代码而删掉。

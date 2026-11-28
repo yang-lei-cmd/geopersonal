@@ -10,6 +10,10 @@ DB_PATH = Path(os.environ.get("GEO_DB_PATH", DATA_DIR / "audit.db"))
 HOST = os.environ.get("GEO_HOST", "127.0.0.1")
 PORT = int(os.environ.get("GEO_PORT", "8765"))
 LLMENTION_URL = os.environ.get("LLMENTION_URL", "https://llmention-geo.com/api/scan")
+# 产品口径（2026-11 定调）：「只用直接 API，只用 AI 平台数据」。
+# 官网体检这一维度目前由第三方 LLMention 提供，是该口径下唯一剩下的外部依赖；
+# 切到不依赖它时把 FREE_AUDIT_ALLOW_THIRD_PARTY 设为 0，官网体检会明确报「已停用」而不是静默降级。
+ALLOW_THIRD_PARTY_SCAN = os.environ.get("FREE_AUDIT_ALLOW_THIRD_PARTY", "1").strip().lower() in {"1", "true", "yes"}
 DEEPSEEK_API_KEY = os.environ.get("DEEPSEEK_API_KEY", "").strip()
 DEEPSEEK_BASE_URL = os.environ.get("DEEPSEEK_BASE_URL", "https://api.deepseek.com").rstrip("/")
 DEEPSEEK_MODEL = os.environ.get("DEEPSEEK_MODEL", "deepseek-flash")

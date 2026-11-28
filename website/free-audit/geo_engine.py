@@ -299,11 +299,15 @@ def fetch_citation_hash(url: str, timeout: float = 8.0) -> dict:
 
 
 def run_brand_measurement(brand: str, user_queries: Optional[list] = None,
-                          fetch_citations: bool = True) -> dict:
+                          fetch_citations: bool = False) -> dict:
     """
     品牌监测主流程（合同级最小改动核心）：
       冻结问题集 → (真实 LLM 或可复现回退) 每问句 N 次采样 → 留痕 SQLite → 聚合指标
     返回 dict：summary / evidence(run_id) / data_source 等，前端与报告直接消费。
+
+    fetch_citations 默认关闭：开启后会对回答里出现的任意第三方 URL 发真实 GET，
+    等于「按 AI 的回答去访问全网」，与产品口径（只用 AI 平台直连）冲突。
+    关闭时引用仍会被抽出并留痕，只是 fetch_status 记为 skipped、没有正文哈希。
     """
     fz = load_frozen_queries()
     queries = render_queries(brand, user_queries)

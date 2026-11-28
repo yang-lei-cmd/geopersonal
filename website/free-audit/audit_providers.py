@@ -8,6 +8,7 @@ from typing import Any
 import httpx
 
 from audit_config import (
+    ALLOW_THIRD_PARTY_SCAN,
     DEEPSEEK_API_KEY,
     DEEPSEEK_BASE_URL,
     DEEPSEEK_MODEL,
@@ -24,6 +25,13 @@ class ProviderError(RuntimeError):
 
 class WebsiteProvider:
     async def scan(self, website_url: str) -> dict[str, Any]:
+        if not ALLOW_THIRD_PARTY_SCAN:
+            # 口径：只用直接 API。这里明确报错而不是返回模拟数据 ——
+            # 「没查」必须显示成「没查」，不能被写成「体检通过」。
+            raise ProviderError(
+                "THIRD_PARTY_DISABLED",
+                "官网体检依赖的外部扫描服务已停用（FREE_AUDIT_ALLOW_THIRD_PARTY=0）",
+            )
         try:
             async with httpx.AsyncClient(timeout=EXTERNAL_TIMEOUT_SECONDS, follow_redirects=True) as client:
                 response = await client.get(LLMENTION_URL, params={"domain": website_url})
