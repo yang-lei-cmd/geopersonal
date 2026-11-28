@@ -13,14 +13,14 @@
 | 资源 | 标识 | 关键事实 |
 |---|---|---|
 | 云托管服务 | `geo-dx` | 容器型，端口 **3220**，0.5 核 / 1GB，**MinNum=MaxNum=1**（单实例硬约束） |
-| 云托管域名 | `https://geo-dx-355778-13-1459328899.sh.run.tcloudbase.com` | 主入口 |
-| 备用域名 | `https://geo-dx-basic-cod-d4gklc8kg1f3cc079-1459328899.ap-shanghai.run.wxcloudrun.com` | 平台给的另一个入口 |
+| 云托管域名 | `https://<部署域名>` | 主入口 |
+| 备用域名 | `https://<部署域名>` | 平台给的另一个入口 |
 | 云函数 | `geo-persist` | Event 类型，网关路由 `/geo-persist`，是持久化中转（写 PG） |
 | 网关域名 | `https://basic-cod-d4gklc8kg1f3cc079-1459328899.ap-shanghai.app.tcloudbase.com` | 云函数的 HTTP 入口（`/geo-persist`） |
 | PostgreSQL | `postgres-e8d2xde6` | **SHARED 租户**：只能用 SDK / 网关访问，**不能 TCP 直连、不能 pg_dump** |
 | 数据库表 | `geo_dx_jobs` / `geo_dx_leads` | 报告与留资的云端归档（DDL 基线见仓库 `db/schema.sql`） |
 | 数据库函数 | `geo_dx_list_jobs` / `geo_dx_purge` | 列表 / 保留期清理 |
-| 静态托管 | `basic-cod-d4gklc8kg1f3cc079-1459328899.tcloudbaseapp.com` | 介绍页（**不是** geo-dx 应用） |
+| 静态托管 | `<部署域名>` | 介绍页（**不是** geo-dx 应用） |
 | 环境 | `basic-cod-d4gklc8kg1f3cc079`（ap-shanghai，体验版） | 到期 **2027-05-27**；QPS 配额 500 |
 | 镜像库 | `ccr.ccs.tencentyun.com/tcb-100003859962-woup/ca-xuniovri_geo-dx` | tag 规则见 §3.2 |
 

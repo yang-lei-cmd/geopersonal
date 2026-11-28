@@ -71,15 +71,16 @@ export function EvidenceList({ runId, token, items }: Props): React.ReactElement
       {items.map((item, index) => {
         // 「明确拒答」的原文对客户没有价值：AI 说的是「我没有可靠资料」，
         // 展开只看到一段"我不知道"，既不能证明什么、也不提供可行动信息。
-        // 所以这类只给结论、不给展开（客户要的是"它怎么说你"，不是"它怎么拒绝"）。
-        // 「未提及」保留展开：那批回答里有 AI 实际推荐了谁，对客户有参考价值。
+        // 所以这类只给结论 + 商业解读，不给展开。
         if (item.explicitUnknown) {
           return (
             <div key={`${item.engine}-${index}`} className="evidence-flat">
-              <span className="pill pill--warn">明确拒答</span>
+              <span className="pill pill--warn">AI 说不太了解</span>
               <span className="muted mono">{item.engine}</span>
               <span style={{ fontSize: 13 }}>{item.question}</span>
-              <span className="muted evidence-flat-note">AI 表示不了解该品牌，原文无参考价值</span>
+              <span className="muted evidence-flat-note">
+                它没有材料可讲你的品牌——公开信息太少，补上权威内容后 AI 才有东西可引用。
+              </span>
             </div>
           );
         }
@@ -93,25 +94,34 @@ export function EvidenceList({ runId, token, items }: Props): React.ReactElement
           >
             <summary>
               <span className={`pill ${item.brandMentioned ? "pill--ok" : ""}`}>
-                {item.brandMentioned ? "提及" : "未提及"}
+                {item.brandMentioned ? "提到你" : "没提到你"}
               </span>
               <span className="muted mono">{item.engine}</span>
               <span style={{ fontSize: 13 }}>{item.question}</span>
             </summary>
             <div className="answer">
+              {/* 企业主视角一句话解读：直接说「这说明什么、该做什么」，不谈检索/统计 */}
+              <p className="note" style={{ margin: "0 0 8px" }}>
+                {item.brandMentioned
+                  ? "AI 这次答到了你：你已经进入它的答案范围。但一次出现不等于稳定，下面这些问题值得持续经营。"
+                  : "AI 这次没答到你：这就是可以抢的位置——客户问的正是这个场景，而答案里没有你的名字。"}
+              </p>
               {answers[index] !== undefined ? (
-                answers[index]
+                <div className="mono" style={{ whiteSpace: "pre-wrap" }}>{answers[index]}</div>
               ) : errors[index] !== undefined ? (
                 <span className="muted">{errors[index]}</span>
               ) : loading[index] ? (
                 <span className="muted">加载中…</span>
               ) : (
-                <span className="muted">展开后加载回答原文…</span>
+                <span className="muted">点开看 AI 原话…</span>
               )}
             </div>
           </details>
         );
       })}
+      <p className="note" style={{ marginTop: 12 }}>
+        想把「没提到你」变成「主动推荐你」？在页面下方留下联系方式，我们按这些回答给出一份可执行的补内容清单。
+      </p>
     </>
   );
 }

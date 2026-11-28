@@ -424,9 +424,8 @@ export default function HomePage(): React.ReactElement {
         </div>
 
         <p className="note">
-          本次计划：<strong>{planned.count}</strong> 题 × <strong>{rounds}</strong> 轮 ×{" "}
-          <strong>{engines?.ready ?? 0}</strong> 家 = <strong>{planned.callCount}</strong> 条回答
-          （约 1–4 分钟）。
+          我们会问 <strong>{planned.count}</strong> 个问题，每个问题问 <strong>{rounds}</strong> 遍，
+          约 1–4 分钟出结果。
         </p>
           </>
         )}
@@ -441,7 +440,15 @@ export default function HomePage(): React.ReactElement {
 
         <div style={{ marginTop: 16, display: "flex", gap: 12, alignItems: "center" }}>
           <button
-            onClick={submit}
+            onClick={() => {
+              // 免费模式必须先验证邮箱，而校验入口在 /start 的分步流程里：
+              // 首页直接 POST 只会拿到 403「请先完成邮箱校验」，用户却找不到输入框（线上发生过）。
+              if (free?.freeMode) {
+                router.push("/start");
+                return;
+              }
+              void submit();
+            }}
             disabled={!canSubmit({
               busy,
               brandName,
@@ -460,6 +467,9 @@ export default function HomePage(): React.ReactElement {
                     ? "开始免费诊断"
                     : "开始诊断"}
           </button>
+          {free?.freeMode && (
+            <span className="muted">下一步填写邮箱并完成校验，才能开始免费诊断</span>
+          )}
           {/* 内部 runId 不给客户看：客户需要的是一个能给客服报的短号 */}
           {jobId && <span className="muted">报告号 {jobId.slice(-6)}</span>}
         </div>

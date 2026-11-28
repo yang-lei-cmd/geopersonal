@@ -1,0 +1,242 @@
+{
+  "kind": "geo-page-audit",
+  "input": "https://yang-lei-cmd.github.io/geopersonal/",
+  "sourceType": "url",
+  "reference": "https://yang-lei-cmd.github.io/geopersonal/",
+  "fetchStatus": 200,
+  "metadata": {
+    "title": "GEO Portfolio — AI Search Optimization Specialist",
+    "metaDescription": null,
+    "canonical": null
+  },
+  "directAnswerCandidate": "GEO Portfolio — AI Search Optimization Specialist",
+  "headingStats": {
+    "totalHeadingCount": 4,
+    "questionHeadingCount": 0
+  },
+  "headings": [
+    {
+      "level": 1,
+      "text": "🚀 GEO Portfolio"
+    },
+    {
+      "level": 2,
+      "text": "📊 完整能力展示"
+    },
+    {
+      "level": 2,
+      "text": "🔍 样本 GEO 审计报告"
+    },
+    {
+      "level": 2,
+      "text": "🗺️ 五品牌竞争热力图"
+    }
+  ],
+  "signals": {
+    "title": {
+      "count": 1,
+      "examples": [
+        "https://yang-lei-cmd.github.io/geopersonal/"
+      ]
+    },
+    "meta_description": {
+      "count": 0,
+      "examples": []
+    },
+    "canonical": {
+      "count": 0,
+      "examples": []
+    },
+    "json_ld": {
+      "count": 0,
+      "examples": []
+    },
+    "faq_schema": {
+      "count": 0,
+      "examples": []
+    },
+    "howto_schema": {
+      "count": 0,
+      "examples": []
+    },
+    "article_schema": {
+      "count": 0,
+      "examples": []
+    },
+    "organization_schema": {
+      "count": 0,
+      "examples": []
+    },
+    "product_schema": {
+      "count": 0,
+      "examples": []
+    },
+    "breadcrumb_schema": {
+      "count": 0,
+      "examples": []
+    },
+    "author_markers": {
+      "count": 0,
+      "examples": []
+    },
+    "qa_headings": {
+      "count": 0,
+      "examples": []
+    },
+    "comparison_intent": {
+      "count": 1,
+      "examples": [
+        "https://yang-lei-cmd.github.io/geopersonal/"
+      ]
+    },
+    "original_research": {
+      "count": 0,
+      "examples": []
+    },
+    "citations": {
+      "count": 1,
+      "examples": [
+        "https://yang-lei-cmd.github.io/geopersonal/"
+      ]
+    }
+  },
+  "score": {
+    "score": 30,
+    "maxScore": 100,
+    "checks": [
+      {
+        "key": "title",
+        "label": "页面有清晰 title / 主标题",
+        "passed": true,
+        "maxPoints": 12,
+        "pointsAwarded": 12
+      },
+      {
+        "key": "metaDescription",
+        "label": "页面有摘要描述",
+        "passed": false,
+        "maxPoints": 8,
+        "pointsAwarded": 0
+      },
+      {
+        "key": "canonical",
+        "label": "页面有 canonical",
+        "passed": false,
+        "maxPoints": 8,
+        "pointsAwarded": 0
+      },
+      {
+        "key": "jsonLd",
+        "label": "页面有结构化数据",
+        "passed": false,
+        "maxPoints": 12,
+        "pointsAwarded": 0
+      },
+      {
+        "key": "author",
+        "label": "页面有作者 / 时间 / 审校信号",
+        "passed": false,
+        "maxPoints": 10,
+        "pointsAwarded": 0
+      },
+      {
+        "key": "citations",
+        "label": "页面有来源链接",
+        "passed": true,
+        "maxPoints": 10,
+        "pointsAwarded": 10
+      },
+      {
+        "key": "qaHeadings",
+        "label": "页面结构适合被提取答案",
+        "passed": false,
+        "maxPoints": 12,
+        "pointsAwarded": 0
+      },
+      {
+        "key": "comparison",
+        "label": "页面覆盖比较 / 决策信息",
+        "passed": true,
+        "maxPoints": 8,
+        "pointsAwarded": 8
+      },
+      {
+        "key": "evidence",
+        "label": "页面有第一方证据或方法论",
+        "passed": false,
+        "maxPoints": 10,
+        "pointsAwarded": 0
+      },
+      {
+        "key": "directAnswer",
+        "label": "页面开头可快速提取直接答案",
+        "passed": false,
+        "maxPoints": 10,
+        "pointsAwarded": 0
+      }
+    ]
+  },
+  "scoreLabel": "需要重做",
+  "problemAreas": [
+    {
+      "area": "页面元信息",
+      "severity": "中",
+      "issues": [
+        "缺少摘要描述",
+        "缺少 canonical"
+      ],
+      "whyItMatters": "模型和搜索系统需要先理解这页是什么、应该归到哪个 canonical 实体上。"
+    },
+    {
+      "area": "可信度与引用",
+      "severity": "中",
+      "issues": [
+        "缺少结构化数据",
+        "缺少作者 / 更新时间 / 审校信号"
+      ],
+      "whyItMatters": "如果页面没有可信来源、作者和结构化实体，AI 搜索更难放心引用。"
+    },
+    {
+      "area": "答案可提取性",
+      "severity": "高",
+      "issues": [
+        "缺少问答式或决策式标题",
+        "页面结构不够 answer-first"
+      ],
+      "whyItMatters": "模型需要在很短上下文里抓到直接答案、适用对象和限制条件。"
+    }
+  ],
+  "recommendedBlocks": [
+    "在首屏补一个直接答案摘要块，先回答“这是什么 / 适合谁 / 主要限制是什么”。",
+    "补 2 到 4 个问答式 H2，例如“适合谁”“什么时候不适合”“和替代方案差别是什么”。",
+    "补第一方证据区块，例如方法论、流程、案例、截图、基准或内部数据。",
+    "补与页面可见内容一致的 JSON-LD。"
+  ],
+  "rewriteBrief": {
+    "objective": "把当前页面改成更容易被生成式搜索引擎理解、提取、引用的 answer-first 页面。",
+    "audience": "负责该页面的 PM、内容负责人、SEO 或 agent。",
+    "keep": [
+      "保留核心主题：GEO Portfolio — AI Search Optimization Specialist",
+      "保留事实准确性，不用为了 SEO 或 GEO 添加页面没有证据支撑的说法。"
+    ],
+    "change": [
+      "缺少摘要描述",
+      "缺少 canonical",
+      "缺少结构化数据",
+      "缺少作者 / 更新时间 / 审校信号",
+      "缺少问答式或决策式标题",
+      "页面结构不够 answer-first"
+    ],
+    "addSections": [
+      "在首屏补一个直接答案摘要块，先回答“这是什么 / 适合谁 / 主要限制是什么”。",
+      "补 2 到 4 个问答式 H2，例如“适合谁”“什么时候不适合”“和替代方案差别是什么”。",
+      "补第一方证据区块，例如方法论、流程、案例、截图、基准或内部数据。",
+      "补与页面可见内容一致的 JSON-LD。"
+    ],
+    "openingPattern": "用 2 到 4 句先给直接答案，再说明适用对象、关键限制与下一步。",
+    "evidencePattern": "给结论补来源链接、案例、方法论、数据或截图说明。",
+    "schemaHint": "优先考虑 Article / FAQPage / Product / Organization 中最贴近页面真实内容的 schema。"
+  },
+  "summary": "这页当前最需要优先处理的是页面元信息，否则模型很难稳定理解并引用页面内容。",
+  "agentPrompt": "请先把这页当成单页 GEO 修复任务处理。 当前页面：https://yang-lei-cmd.github.io/geopersonal/ 当前分数：30/100（需要重做） 优先改动：缺少摘要描述；缺少 canonical；缺少结构化数据；缺少作者 / 更新时间 / 审校信号 先重写页面 opening，再补问答式标题、来源链接、证据区块和最合适的 schema。 如果是代码仓库，请优先找模板、metadata helper、schema 生成点，而不是只改单一页面文案。 完成后重新跑 page-audit，确认分数和问题区域是否改善。"
+}

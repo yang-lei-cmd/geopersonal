@@ -18,12 +18,10 @@
 //      标题切成「<品牌> · AI 可见度诊断」，打印结束（afterprint）再恢复原值——
 //      否则客户拿到的就是 result/dx_2026… 这种对不上业务的文件名。
 //
-// 「导出 Markdown」保留为次要能力（原来那个 .md 下载），主按钮是 PDF。
+// 只保留 PDF 导出（客户明确表示不需要 Markdown）。主按钮 = 打印为 PDF。
 // ============================================================
 import { useCallback, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { buildReportMarkdown } from "@/lib/export-markdown";
-import { artifactFileName } from "@/lib/file-name";
 import PrintReportSheet from "@/components/PrintReportSheet";
 import type { DiagnosisReport } from "@/lib/types";
 
@@ -89,7 +87,6 @@ export default function DownloadReportButton({
 }): React.ReactElement {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [mdState, setMdState] = useState<"idle" | "done" | "failed">("idle");
   /** 打印单子的内容；每次点「下载 PDF」都换一个新对象（seq），用来驱动打印 effect */
   const [printJob, setPrintJob] = useState<{ report: DiagnosisReport; missing: number; seq: number } | null>(
     null,
@@ -177,37 +174,7 @@ export default function DownloadReportButton({
     };
   }, [printJob]);
 
-  // ---------- 次要能力：导出 Markdown（保留原来的 .md 下载） ----------
-  const handleMarkdown = useCallback(async (): Promise<void> => {
-    if (busy) return;
-    setBusy(true);
-    setError(null);
-    try {
-      const { report: full, missing } = await ensureHydrated();
-      const note =
-        missing > 0
-          ? `> ⚠️ 本文件有 ${missing} 条回答的原文未能取回（云端归档暂时不可用），原文部分以空行代替。\n> 请回到报告页逐条展开确认，或联系顾问重新导出。\n\n`
-          : "";
-      const blob = new Blob([note + buildReportMarkdown(full)], {
-        type: "text/markdown;charset=utf-8",
-      });
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement("a");
-      a.href = url;
-      a.download = artifactFileName("报告", report.brandName, report.runId, "md");
-      document.body.appendChild(a);
-      a.click();
-      document.body.removeChild(a);
-      URL.revokeObjectURL(url);
-      setMdState("done");
-      setTimeout(() => setMdState("idle"), 1800);
-    } catch {
-      setMdState("failed");
-      setTimeout(() => setMdState("idle"), 2400);
-    } finally {
-      setBusy(false);
-    }
-  }, [busy, ensureHydrated, report.brandName, report.runId]);
+  // ---------- 只保留 PDF（客户明确表示不需要 Markdown 导出） ----------
 
   return (
     <>
@@ -229,16 +196,6 @@ export default function DownloadReportButton({
         <span className="muted" style={{ fontSize: 12 }}>
           在打印对话框里选择「另存为 PDF」
         </span>
-        <button
-          type="button"
-          onClick={() => void handleMarkdown()}
-          disabled={busy}
-          className="pill"
-          style={{ cursor: "pointer" }}
-          title="备用格式：带原文的 Markdown 文件"
-        >
-          {mdState === "done" ? "已导出 .md" : mdState === "failed" ? "导出失败" : "导出 Markdown"}
-        </button>
       </span>
       {error ? (
         <span className="err" role="alert">

@@ -403,7 +403,7 @@ export default function StartPage(): React.ReactElement {
    */
   function renderEmailVerify() {
     return (
-                    <div className="field">
+                    <div className="field" id="email-verify-field">
                       <label htmlFor={emailCodeStep ? "verify-email-code" : "verify-email"}>邮箱校验</label>
                       <span className="hint" id="verify-email-hint">
                         免费体检前先确认这个邮箱能收信：我们会发一封含 {CODE_LENGTH} 位验证码的邮件，{" "}
@@ -778,7 +778,13 @@ export default function StartPage(): React.ReactElement {
       return;
     }
     if (emailBlocked) {
-      setSubmitErrors(["先完成邮箱校验才能开始免费体检。"]);
+      setSubmitErrors(["请先在下方「邮箱校验」里填写邮箱并完成验证，才能开始免费体检。"]);
+      // 把用户直接带到输入框：只给红字不给位置，等于让人满页找（线上已踩两次）
+      if (typeof document !== "undefined") {
+        const field = document.getElementById("email-verify-field");
+        field?.scrollIntoView({ behavior: "smooth", block: "center" });
+        document.getElementById("verify-email")?.focus?.();
+      }
       return;
     }
     if (!canAdvance(4, draft, { freeMode })) {

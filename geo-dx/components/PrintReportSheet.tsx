@@ -121,14 +121,9 @@ export default function PrintReportSheet({
           {ciText(report.mentionRate)}）
         </p>
         <ul className="print-list">
+          <li>模式：标准模式</li>
           <li>
-            计划 {report.sample.planned} 次调用，执行 {report.sample.executed} 次，有效 {report.sample.valid} 条
-          </li>
-          <li>
-            其中提及 {report.sample.mentioned} 条；失败 {report.sample.failed} 次（已从统计里剔除）
-          </li>
-          <li>
-            {report.spec.questions.length} 题 × {report.spec.rounds} 轮 × {report.spec.engines.length} 家引擎
+            有效回答 {report.sample.valid} 条，其中提到你 {report.sample.mentioned} 条
           </li>
         </ul>
       </section>
