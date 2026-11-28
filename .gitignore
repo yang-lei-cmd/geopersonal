@@ -76,3 +76,9 @@ test/.env.test
 *.local.bak.*
 # 瀹℃牳/鎺掓煡浜х墿锛堝惈瀹㈡埛鏁版嵁涓庡唴閮ㄧ粨璁猴級
 .dsh-review/
+# 本地排查产物（抓包脚本/反编译 chunk/临时 html），不进仓库
+/output/
+/00_foundations/
+/deliverables/
+/_seg_method.html
+/tmp-*.mjs
