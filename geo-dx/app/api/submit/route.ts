@@ -16,7 +16,7 @@ import { sweepNow } from "@/lib/ttl";
 import { submitDiagnosis } from "@/lib/pipeline";
 import { clientIp, hit, peek } from "@/lib/rate-limit";
 import { validateSubmission } from "@/lib/submission";
-import { bindEmailToJob, isEmailBoundForFree } from "@/lib/verified-emails";
+import { bindEmailToJob, isEmailBoundForFree, isEmailExempt } from "@/lib/verified-emails";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 600;
@@ -101,8 +101,10 @@ export async function POST(request: Request): Promise<NextResponse> {
   }
 
   // ---------- 免费模式：限流 + 档位锁定 ----------
+  // 白名单邮箱（内部/客户测试号）不受 IP 与全站日额度限制：他们本来就要反复跑。
+  // 仍然要过邮箱验证码这道门槛，所以不是完全敞开。
   let remaining: number | null = null;
-  if (FREE_MODE) {
+  if (FREE_MODE && !isEmailExempt(verifiedEmail)) {
     const ip = clientIp(request.headers);
     const ipKey = `ip:${ip}`;
     const globalKey = "global";
