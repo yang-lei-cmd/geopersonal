@@ -36,9 +36,9 @@ interface StageState {
 }
 
 const PROFILE_LABEL: Record<string, string> = {
-  quick: "快速（3 题 × 1 轮）",
-  standard: "标准（4 题 × 2 轮）",
-  baseline: "基线（最多 8 题 × 3 轮）",
+  quick: "快速（3 个问题，每个问 1 遍）",
+  standard: "标准（4 个问题，每个问 2 遍）",
+  baseline: "基线（最多 8 个问题，每个问 3 遍）",
   custom: "自定义题面",
 };
 
