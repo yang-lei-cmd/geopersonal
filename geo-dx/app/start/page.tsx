@@ -73,9 +73,9 @@ interface StatusData {
 }
 
 const PROFILE_LABEL: Record<IntakeProfile, string> = {
-  quick: "快速（3 题 × 1 轮）",
-  standard: "标准（4 题 × 2 轮）",
-  baseline: "基线（最多 8 题 × 3 轮）",
+  quick: "快速（3 个问题，每个问 1 遍）",
+  standard: "标准（4 个问题，每个问 2 遍）",
+  baseline: "基线（最多 8 个问题，每个问 3 遍）",
 };
 
 const STAGE_LABEL: Record<string, string> = {
@@ -395,7 +395,6 @@ export default function StartPage(): React.ReactElement {
     : Number.isFinite(draft.rounds)
       ? Math.min(5, Math.max(1, Math.floor(draft.rounds)))
       : 0;
-  const plannedCalls = questionCount * roundsForPlan * ready;
 
   /**
    * 邮箱校验块：第 3 步与第 4 步都要出现。
@@ -548,7 +547,7 @@ export default function StartPage(): React.ReactElement {
   const errorList = Array.from(new Set(showFieldErrors ? [...fieldErrors, ...submitErrors] : submitErrors));
 
   const gateReason = enginesBlocked
-    ? "当前没有可用的 AI 引擎，暂时无法继续。请联系管理员配置后再试。"
+    ? "当前没有可用的 AI 引擎，暂时无法继续，请稍后再试。"
     : configLoading
       ? "正在读取检测设置…"
       : fieldErrors.length > 0
@@ -571,7 +570,7 @@ export default function StartPage(): React.ReactElement {
         : busy
           ? "正在提交…"
           : status?.status !== "failed"
-            ? "当前作业还没有结束，不能重复提交。"
+            ? "当前诊断还没有结束，不能重复提交。"
             : null;
 
   // ---------- 动作 ----------
@@ -683,7 +682,7 @@ export default function StartPage(): React.ReactElement {
           status: "error",
           email,
           token: null,
-          message: "校验响应缺少凭证，请稍后再试",
+          message: "校验结果异常，请稍后再试",
           code: "",
           ttlMinutes: CODE_TTL_MINUTES,
         });
@@ -752,7 +751,7 @@ export default function StartPage(): React.ReactElement {
         return;
       }
       if (typeof data?.token !== "string" || data.token.trim().length === 0) {
-        setEmailVerify((prev) => ({ ...prev, status: "codeSent", message: "校验响应缺少凭证，请稍后再试" }));
+        setEmailVerify((prev) => ({ ...prev, status: "codeSent", message: "校验结果异常，请稍后再试" }));
         return;
       }
       const verifiedEmail =
@@ -775,7 +774,7 @@ export default function StartPage(): React.ReactElement {
   async function submit(): Promise<void> {
     if (busy) return;
     if (enginesBlocked) {
-      setSubmitErrors(["当前没有可用的 AI 引擎，暂时无法诊断。请联系管理员配置后再试。"]);
+      setSubmitErrors(["当前没有可用的 AI 引擎，暂时无法诊断，请稍后再试。"]);
       return;
     }
     if (emailBlocked) {
@@ -816,7 +815,7 @@ export default function StartPage(): React.ReactElement {
         return;
       }
       if (typeof data.jobId !== "string" || typeof data.statusUrl !== "string") {
-        setSubmitErrors(["提交响应缺少作业信息，请刷新页面后重试。"]);
+        setSubmitErrors(["提交后没拿到任务信息，请刷新页面后重试。"]);
         return;
       }
       submittedRef.current = true;
@@ -848,7 +847,7 @@ export default function StartPage(): React.ReactElement {
   const summaryCategory = draft.categoryTerm.trim() || suggestedTerm;
   const summaryCompetitors = draft.competitors.map((item) => item.trim()).filter(Boolean);
   const summaryProfile = freeMode
-    ? "免费档（固定 2 轮、最多 4 题）"
+    ? "免费版（最多 4 个问题，每个问 2 遍）"
     : customQuestions.length > 0
       ? `自定义 ${customQuestions.length} 条题面`
       : PROFILE_LABEL[draft.profile];
@@ -884,10 +883,10 @@ export default function StartPage(): React.ReactElement {
       </p>
 
       {enginesBlocked && (
-        <p className="note note--warn">当前没有可用的 AI 引擎，暂时无法诊断。请联系管理员配置后再试。</p>
+        <p className="note note--warn">当前没有可用的 AI 引擎，暂时无法诊断，请稍后再试。</p>
       )}
       {enginesError && (
-        <p className="note note--warn">未能读取引擎状态，页面上的家数可能不是最新；提交时以服务端实际状态为准。</p>
+        <p className="note note--warn">未能读取引擎状态，页面显示的家数可能不是最新的；提交时会按实际情况执行。</p>
       )}
 
       {jobId === null ? (
@@ -1052,18 +1051,11 @@ export default function StartPage(): React.ReactElement {
                   <>
                     <p className="muted">
                       免费版固定问 <strong>2 遍</strong>、最多 <strong>4 个问题</strong>。同一个问题问两遍，
-                      是为了看 AI 的回答稳不稳定；问题会按客户真实会问的说法来写，不写「请推荐某某」这种引导话。
+                      是为了看 AI 的回答稳不稳定；问题会按真实用户会问的说法来写，不写「请推荐某某」这种引导话。
                     </p>
                     <p className="note">
-                      当前 <strong>{ready}</strong> 家 AI 引擎参与。本次计划：<strong>{questionCount}</strong> 题 ×{" "}
-                      <strong>2</strong> 轮 × <strong>{ready}</strong> 家 = <strong>{plannedCalls}</strong> 次 AI 调用
-                      （串行执行，预计 1–3 分钟）。
+                      我们会问 <strong>{questionCount}</strong> 个问题，每个问题问 2 遍，预计 1–3 分钟出结果。
                     </p>
-                    {config && (
-                      <p className="muted">
-                        每个 IP 每小时最多 {config.perIpMax} 次，全站每天 {config.globalDailyMax} 次。
-                      </p>
-                    )}
 
                     {renderEmailVerify()}
                   </>
@@ -1071,7 +1063,7 @@ export default function StartPage(): React.ReactElement {
                   <>
                     {configError && (
                       <p className="note note--warn">
-                        暂时没读到检测设置，下面先按标准档显示；如果服务端开着免费模式，提交时会按免费版执行。
+                        暂时没读到检测设置，下面先按标准档显示；如果当前开着免费模式，提交时会按免费版执行。
                       </p>
                     )}
                     <div className="row">
@@ -1110,7 +1102,7 @@ export default function StartPage(): React.ReactElement {
                           aria-describedby="rounds-hint"
                         />
                         <span className="hint" id="rounds-hint">
-                          1–5 轮。轮次越多区间越窄，但调用数线性增长。
+                          1–5 轮。轮次越多结果越稳定，但等待时间会更长。
                         </span>
                       </div>
                     </div>
@@ -1130,8 +1122,8 @@ export default function StartPage(): React.ReactElement {
                     </div>
 
                     <p className="note">
-                      本次计划：<strong>{questionCount}</strong> 题 × <strong>{roundsForPlan || "—"}</strong> 轮 ×{" "}
-                      <strong>{ready}</strong> 家 = <strong>{plannedCalls}</strong> 次 AI 调用（串行执行，预计 1–4 分钟）。
+                      我们会问 <strong>{questionCount}</strong> 个问题，每个问题问{" "}
+                      <strong>{roundsForPlan || "—"}</strong> 遍，预计 1–4 分钟出结果。
                     </p>
                   </>
                 )}
@@ -1177,19 +1169,16 @@ export default function StartPage(): React.ReactElement {
                     <dd style={{ margin: 0 }}>{summaryRounds}</dd>
                   </div>
                   <div className="wizard-summary-row">
-                    <dt>计划调用数</dt>
-                    <dd style={{ margin: 0 }}>
-                      {questionCount} 题 × {roundsForPlan || "—"} 轮 × {ready} 家 = {plannedCalls} 次
-                    </dd>
+                    <dt>预计耗时</dt>
+                    <dd style={{ margin: 0 }}>{freeMode ? "约 1–3 分钟" : "约 1–4 分钟"}</dd>
                   </div>
                 </dl>
 
                 <ul className="plain">
-                  <li>串行执行，约 1–4 分钟出结果。</li>
                   <li>
                     {config
                       ? `报告保留 ${config.reportTtlDays} 天，到期后自动删除。`
-                      : "报告保留天数以服务端配置为准，到期后自动删除。"}
+                      : "报告会保留一段时间，到期后自动删除。"}
                   </li>
                   <li>查看和下载报告都不需要留联系方式。</li>
                 </ul>
@@ -1285,9 +1274,7 @@ export default function StartPage(): React.ReactElement {
           )}
 
           {status?.error && (
-            <p className="note note--warn">
-              {status.error.code}：{status.error.message}
-            </p>
+            <p className="note note--warn">{status.error.message}</p>
           )}
 
           {submitErrors.length > 0 && (
@@ -1301,7 +1288,7 @@ export default function StartPage(): React.ReactElement {
           {status?.status === "failed" && (
             <>
               <p className="note note--warn">
-                本次没有跑完。可以点「重新诊断」重跑；重跑会占用一次新的配额，失败不退。
+                本次没有跑完，可以点「重新诊断」再试一次。
               </p>
               <div className="wizard-actions">
                 <button type="button" onClick={() => void submit()} disabled={!retryAllowed || emailBlocked}>

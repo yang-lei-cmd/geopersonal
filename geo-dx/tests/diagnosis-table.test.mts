@@ -173,7 +173,7 @@ test("信源：一条回答都没有时不可判；有回答但零引用也不�
     "sources",
   );
   assert.equal(noCitation.verdict, "unknown");
-  assert.ok(noCitation.basis.includes("回传"), noCitation.basis);
+  assert.ok(noCitation.basis.includes("没有出现网站来源"), noCitation.basis);
   assert.ok(noCitation.action.length > 0);
 });
 

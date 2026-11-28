@@ -605,33 +605,107 @@ ul.plain li {
   line-height: 1.6;
 }
 
-/* 打印：只留结论本身——顶栏、按钮、状态条都不该占纸 */
+/* ============================================================
+   打印 / PDF（客户要的「下载 PDF」= 浏览器打印 → 另存为 PDF）
+   两条打印路径，同一套纸面规则：
+     · 点「下载 PDF」：PrintReportSheet 渲染成独立纸面条（.print-sheet），
+       body 上挂 is-printing-report，把结果页整体让开——结果页的「证据清单」默认折叠，
+       直接打印会漏掉全部回答原文；
+     · 用户直接 Ctrl/⌘ + P：没有上面那个类，就照常打印结果页本身，
+       但要保证按钮、提示、状态条这些操作类元素一张都不进纸。
+   ============================================================ */
+@page {
+  size: A4;
+  margin: 14mm;
+}
+
 @media print {
+  html,
+  body {
+    background: #fff !important;
+    color: #000 !important;
+  }
+
+  /* 系统中文棧：不引外链字体（客户机器的网络环境不可控，也会拖慢出图） */
+  body,
+  .print-sheet {
+    font-family: "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Noto Sans CJK SC",
+      "Source Han Sans SC", "WenQuanYi Micro Hei", system-ui, -apple-system, sans-serif;
+  }
+
+  /* ---------- 操作类元素一律不进纸 ----------
+     .report-actions 包着「下载 PDF / 导出 Markdown / 小字提示」，整体隐藏：
+     提示语讲的是屏幕上的动作，印在纸上只会让读者困惑。 */
   .topbar,
-  .diagnosis-actions,
+  nav,
+  footer,
   .stages,
-  .btn-ghost {
+  .btn-ghost,
+  .err,
+  .report-actions,
+  .result-head button,
+  .diagnosis-actions,
+  .wizard,
+  [class^="wizard-"],
+  [class*=" wizard-"],
+  [class^="admin-"],
+  [class*=" admin-"] {
     display: none !important;
   }
 
-  /* 标题行退成块级：h1 与按钮同一行在纸上是浪费宽度；按钮本身必须消失 */
+  /* 链接不显示下划线：纸面上蓝色下划线既浪费墨也不便阅读 */
+  a,
+  a:visited {
+    color: #000 !important;
+    text-decoration: none !important;
+  }
+
+  /* 正文全宽：屏幕上 1080px 的留白在 A4 上是纯浪费 */
+  .shell {
+    max-width: none;
+    margin: 0;
+    padding: 0;
+  }
+
+  /* 标题行退成块级：h1 与按钮同一行在纸上是浪费宽度；按钮本身已经消失 */
   .result-head {
     display: block !important;
   }
 
-  .result-head button {
-    display: none !important;
-  }
-
-  .shell {
-    max-width: none;
-    padding: 0;
-  }
-
+  /* 卡片：白底、去阴影、去圆角，尽量不跨页断开 */
   .card {
-    border-color: #b9b9b9;
-    box-shadow: none;
+    background: #fff !important;
+    border: 1px solid #b9b9b9 !important;
+    border-radius: 0 !important;
+    box-shadow: none !important;
     break-inside: avoid;
+    page-break-inside: avoid;
+  }
+
+  .note,
+  details,
+  .evidence-flat {
+    background: transparent !important;
+    border-radius: 0 !important;
+    box-shadow: none !important;
+  }
+
+  /* 徽标不靠底色表意：打印常是灰的，改成细边框 */
+  .pill {
+    color: #000 !important;
+    background: transparent !important;
+    border: 1px solid #777 !important;
+    border-radius: 2px !important;
+  }
+
+  /* 表格：细线，别用投影/粗线 */
+  th,
+  td {
+    border-bottom: 1px solid #aaa !important;
+  }
+
+  thead th {
+    border-top: 1px solid #aaa !important;
   }
 
   .table-scroll {
@@ -655,6 +729,152 @@ ul.plain li {
   .diagnosis-table {
     min-width: 0;
     font-size: 11px;
+  }
+
+  /* ---------- 打印专用报告单（.print-sheet） ---------- */
+  /* 有这个类时只留纸面条：结果页 DOM（含顶栏、按钮、折叠的证据清单）整体让开。
+     没有这个类时（用户直接 Ctrl+P）本规则不生效，照上面一套打印结果页本身。 */
+  body.is-printing-report > *:not(.print-sheet) {
+    display: none !important;
+  }
+
+  /* 组件里带内联 display:none（屏幕上不显示）；这里再加一层 body 类门禁——
+     打印结束后纸面条会被移除，但万一浏览器 afterprint 晚到，也不会让用户
+     随后按 Ctrl+P 时多印出一份。 */
+  body.is-printing-report .print-sheet {
+    display: block !important;
+  }
+
+  .print-sheet {
+    color: #000;
+    font-size: 10.5pt;
+    line-height: 1.6;
+  }
+
+  .print-sheet h1 {
+    font-size: 19pt;
+    letter-spacing: 0;
+    margin: 0 0 6px;
+  }
+
+  .print-sheet h2 {
+    font-size: 12.5pt;
+    margin: 16px 0 8px;
+    padding-bottom: 3px;
+    border-bottom: 1px solid #666;
+    break-after: avoid;
+  }
+
+  .print-sheet p {
+    margin: 0 0 6px;
+  }
+
+  .print-meta {
+    font-size: 9pt;
+    color: #333;
+  }
+
+  .print-headline {
+    font-size: 11pt;
+    margin: 0 0 8px;
+  }
+
+  .print-section {
+    break-inside: auto;
+    page-break-inside: auto;
+  }
+
+  .print-table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 8.8pt;
+    margin: 4px 0 8px;
+  }
+
+  .print-table th,
+  .print-table td {
+    border: 1px solid #999;
+    padding: 3px 5px;
+    text-align: left;
+    vertical-align: top;
+    word-break: break-word;
+  }
+
+  .print-table thead th {
+    background: #eee;
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+
+  /* 行首列（维度 / 键名）：够放四个汉字，不折成竖排 */
+  .print-table th[scope="row"] {
+    width: 18mm;
+    white-space: normal;
+  }
+
+  /* 键值表（可信度检查）的键名更长，需要更宽的首列。
+     选择器要压过上面那条 th[scope="row"]（它带属性选择器，特异性更高） */
+  .print-sheet .print-table.print-table--kv th {
+    width: 46mm;
+  }
+
+  .print-list {
+    margin: 4px 0 8px;
+    padding-left: 16px;
+    font-size: 9.5pt;
+  }
+
+  .print-note {
+    background: #f2f2f2;
+    border-left: 3px solid #666;
+    padding: 4px 8px;
+    margin: 6px 0;
+    font-size: 9.5pt;
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+
+  .print-note--warn {
+    background: #ececec;
+    border-left-color: #000;
+  }
+
+  /* 证据块整条不跨页：一条回答被裁在两页之间就没法复核了 */
+  .print-evidence {
+    border: 1px solid #bbb;
+    padding: 5px 7px;
+    margin: 0 0 6px;
+    break-inside: avoid;
+    page-break-inside: avoid;
+  }
+
+  .print-evidence-meta {
+    font-size: 8.6pt;
+    color: #444;
+    margin: 0 0 2px;
+  }
+
+  .print-evidence-question {
+    font-size: 9.4pt;
+    margin: 0 0 3px;
+  }
+
+  /* 回答原文保留换行：它是证据，压平就改了可读性 */
+  .print-answer {
+    white-space: pre-wrap;
+    font-size: 9pt;
+    color: #111;
+    margin: 0;
+  }
+
+  .print-answer--empty {
+    color: #555;
+  }
+
+  .print-foot {
+    font-size: 8.6pt;
+    color: #444;
+    margin: 6px 0 0;
   }
 }
 

@@ -24,7 +24,7 @@ import { verifyReportToken, reportSecretConfigured } from "@/lib/report-token";
 import { formatRate } from "@/lib/stats/wilson";
 import { getJob } from "@/lib/store";
 import { fetchJobResult } from "@/lib/persist";
-import type { GateVerdict, RateStat } from "@/lib/types";
+import type { EngineRate, GateVerdict, RateStat } from "@/lib/types";
 
 export const dynamic = "force-dynamic";
 
@@ -39,10 +39,48 @@ const GATE_CLASS: Record<GateVerdict["status"], string> = {
   skipped: "pill--warn",
 };
 
+// 闸口状态只给结论，不给英文枚举：「passed/rejected/skipped」是内部值，
+// 客户要的是「能不能信」。
 const GATE_TEXT: Record<GateVerdict["status"], string> = {
-  passed: "通过：可对外引用",
-  rejected: "未通过：结论不可外推",
-  skipped: "未执行：样本不足",
+  passed: "可以采信",
+  rejected: "暂不建议直接引用",
+  skipped: "这次没做交叉检查",
+};
+
+// 一句话结论 + 一句话依据。为什么不再展示 report.gate.reason：
+// reason 是给内部复盘的，里面混着「Jaccard 0.263 < 阈值 0.15」「两组样本量不等」
+// 这类口径词与数字；客户要的是结论，不是让他自己算。
+// 依据句不带任何数字，也不出现阈值/重合度/样本量这类术语。
+const GATE_CONCLUSION: Record<GateVerdict["status"], string> = {
+  passed: "同一家 AI 问了两次，两次答案基本一致，这份结论可以采信。",
+  rejected: "两次答案差别较大，建议先别用这些数字对外。",
+  skipped: "这次只问了一轮，没有做两次对比。",
+};
+
+const GATE_BASIS: Record<GateVerdict["status"], string> = {
+  passed: "两次问的是同一批问题，回答里提到的事实和品牌基本对得上。",
+  rejected: "两次问的是同一批问题，回答里提到的事实和品牌对不上，说明这个问题本身还不稳定。",
+  skipped: "",
+};
+
+// 引擎状态与错误码同样是内部枚举（ok/error/timeout/egress…），一律翻成人话
+const ENGINE_STATUS_TEXT: Record<EngineRate["status"], string> = {
+  ok: "正常",
+  error: "失败",
+  skipped: "跳过",
+  unconfigured: "未接入",
+};
+
+const ERROR_CODE_TEXT: Record<string, string> = {
+  timeout: "超时",
+  network: "网络错误",
+  http_4xx: "接口拒绝",
+  http_5xx: "对方出错",
+  auth: "鉴权失败",
+  ratelimit: "被限流",
+  empty: "空回答",
+  egress: "出网被拦",
+  config: "未配置",
 };
 
 /** 状态值本身是内部枚举（queued/running…），客户看到中文才读得懂 */
@@ -58,7 +96,7 @@ const JOB_STATUS_TEXT: Record<string, string> = {
 const STAGE_LABEL: Record<string, string> = {
   collect: "采集",
   stats: "统计",
-  gate: "可信度检查",
+  gate: "结论可信度",
 };
 
 const STATUS_LABEL: Record<string, string> = {
@@ -79,7 +117,8 @@ function pct(value: number | null): string {
 
 function ci(stat: RateStat): string {
   if (!stat.ci95) return "区间未计算";
-  return `95% CI ${pct(stat.ci95[0])} – ${pct(stat.ci95[1])}`;
+  // 「95% CI」是统计术语，客户读不懂；「95% 区间」至少知道是个范围。
+  return `95% 区间 ${pct(stat.ci95[0])} – ${pct(stat.ci95[1])}`;
 }
 
 export default async function ResultPage({
@@ -247,17 +286,17 @@ export default async function ResultPage({
       <p className="lede muted">
         {archived && secretOk ? (
           <>
-            本报告已归档到云端，<strong>{REPORT_TTL_DAYS} 天内链接有效</strong>
-            （服务更新、实例重启都不影响访问）。需要离线留档，可点右上角「下载报告」保存到本地。
+            这份报告 <strong>{REPORT_TTL_DAYS} 天内可以随时打开</strong>。
+            需要离线留档，可点右上角「下载报告」保存到本地。
           </>
         ) : archived ? (
           <>
-            本报告已归档到云端（{REPORT_TTL_DAYS} 天内有效），但签名密钥没有固定到环境变量：
-            <strong>服务重启后旧链接可能失效</strong>。需要长期留档，请点右上角「下载报告」。
+            这份报告已经存到云端，<strong>{REPORT_TTL_DAYS} 天内可以打开</strong>；但链接的长期有效性还没配置好，
+            <strong>服务更新后可能打不开</strong>。需要长期留档，请点右上角「下载报告」。
           </>
         ) : (
           <>
-            本报告目前只保存在服务实例内部，<strong>服务重启后这条链接会失效</strong>
+            这份报告现在只在这台服务器上，<strong>服务更新后这条链接会打不开</strong>
             （{REPORT_TTL_DAYS} 天是上限，不是保证）。需要留档请先点右上角「下载报告」保存到本地。
           </>
         )}
@@ -277,14 +316,14 @@ export default async function ResultPage({
           </div>
           <div className="stat-big stat">{pct(report.mentionRate.p)}</div>
           <div className="stat-sub">
-            n = {report.mentionRate.n} 条有效回答 · {ci(report.mentionRate)}
+            {report.mentionRate.n} 条有效回答 · {ci(report.mentionRate)}
           </div>
           <ul className="plain">
             <li>
-              计划 {report.sample.planned} 次调用，执行 {report.sample.executed} 次，有效 {report.sample.valid} 条
+              一共问了 {report.sample.planned} 次，实际问成 {report.sample.executed} 次，其中有效回答 {report.sample.valid} 条
             </li>
             <li>
-              其中提及 {report.sample.mentioned} 条；失败 {report.sample.failed} 次（已从统计里剔除）
+              这些回答里提到你品牌的有 {report.sample.mentioned} 条；另外 {report.sample.failed} 次没问成，不算在内
             </li>
             <li>
               {report.spec.questions.length} 题 × {report.spec.rounds} 轮 × {report.spec.engines.length} 家
@@ -292,61 +331,22 @@ export default async function ResultPage({
           </ul>
         </div>
 
+        {/* 可信度检查：只给结论 + 一句人话依据。
+            原来这张表里的「证据重合度 0.265」「合格线 0.15 / 35 个百分点」
+            「主引擎 · 两组样本量」「两组提及率差」全部撤掉——那些是我们判断用的口径，
+            放在客户页面上等于让他自己算一遍。判断逻辑没有变，数字仍在 report.gate 里
+            （内部复盘与导出件照旧读得到）。 */}
         <div className="card">
           <div className="card-head">
-            <h2>可信度检查：这份结论能信吗</h2>
-            <span className={`pill ${GATE_CLASS[report.gate.status]}`}>{report.gate.status}</span>
+            <h2>结论可信吗</h2>
+            <span className={`pill ${GATE_CLASS[report.gate.status]}`}>{GATE_TEXT[report.gate.status]}</span>
           </div>
-          <p style={{ margin: "0 0 12px", color: "var(--ink-2)", fontSize: 13.5 }}>{report.gate.reason}</p>
-          <table>
-            <tbody>
-              <tr>
-                {/* 标签必须跟口径走：旧报告没有 mode，闸口比的是**跨厂商**差异。
-                    沿用「A 组 vs B 组」会让客户把「不同厂商说法不同」误读成「你这家不稳」。 */}
-                <td>
-                  {report.gate.mode === "same_engine"
-                    ? "证据重合度（同一家 AI 的 A 组 vs B 组）"
-                    : "证据重合度（旧版：不同 AI 之间对比）"}
-                </td>
-                <td className="num">{report.gate.jaccard === null ? "未计算" : report.gate.jaccard.toFixed(3)}</td>
-              </tr>
-              <tr>
-                <td>合格线（重合度 ≥ / 提及率差 ≤）</td>
-                <td className="num">
-                  {report.gate.thresholds.minJaccard} / {(report.gate.thresholds.maxDelta * 100).toFixed(0)} 个百分点
-                </td>
-              </tr>
-              <tr>
-                <td>主引擎 · 两组样本量</td>
-                <td className="num">
-                  {report.gate.primaryEngine
-                    ? `${report.byEngine.find((item) => item.engine === report.gate.primaryEngine)?.name ?? report.gate.primaryEngine} · A ${report.gate.groups?.a ?? 0} 条 / B ${report.gate.groups?.b ?? 0} 条`
-                    : report.gate.chains.length > 0
-                      ? report.gate.chains.join(" ↔ ")
-                      : "—"}
-                </td>
-              </tr>
-              <tr>
-                <td>两组提及率差</td>
-                <td className="num">
-                  {report.gate.mentionDelta === null ? "—" : `${(report.gate.mentionDelta * 100).toFixed(1)} 个百分点`}
-                </td>
-              </tr>
-              <tr>
-                <td>跨厂商参考（仅探索，不作判据）</td>
-                <td className="num">
-                  {report.gate.exploratory && report.gate.exploratory.pairs.length > 0
-                    ? report.gate.exploratory.pairs
-                        .map(
-                          (pair) =>
-                            `${report.byEngine.find((item) => item.engine === pair.a)?.name ?? pair.a} ↔ ${report.byEngine.find((item) => item.engine === pair.b)?.name ?? pair.b} ${pair.jaccard.toFixed(3)}`,
-                        )
-                        .join("；")
-                    : "—"}
-                </td>
-              </tr>
-            </tbody>
-          </table>
+          <p style={{ margin: "0 0 8px", color: "var(--ink-2)", fontSize: 14.5 }}>
+            {GATE_CONCLUSION[report.gate.status]}
+          </p>
+          {GATE_BASIS[report.gate.status] ? (
+            <p className="note">{GATE_BASIS[report.gate.status]}</p>
+          ) : null}
         </div>
       </div>
 
@@ -354,7 +354,7 @@ export default async function ResultPage({
       <div className="card">
         <div className="card-head">
           <h2>按引擎</h2>
-          <span className="muted">每家只统计自己那批有效回答</span>
+          <span className="muted">每家只算它自己那批有效回答</span>
         </div>
         <table>
           <thead>
@@ -364,7 +364,7 @@ export default async function ResultPage({
               <th>有效回答</th>
               <th>提及率</th>
               <th>95% 区间</th>
-              <th>失败</th>
+              <th>失败原因</th>
             </tr>
           </thead>
           <tbody>
@@ -373,7 +373,7 @@ export default async function ResultPage({
                 <td>{row.name}</td>
                 <td>
                   <span className={`pill ${row.status === "ok" ? "pill--ok" : row.status === "error" ? "pill--bad" : "pill--warn"}`}>
-                    {row.status}
+                    {ENGINE_STATUS_TEXT[row.status]}
                   </span>
                 </td>
                 <td className="num">{row.rate.n}</td>
@@ -381,7 +381,9 @@ export default async function ResultPage({
                 <td className="num">
                   {row.rate.ci95 ? `${pct(row.rate.ci95[0])} – ${pct(row.rate.ci95[1])}` : "—"}
                 </td>
-                <td className="num">{row.errorCode ?? "—"}</td>
+                <td className="num">
+                  {row.errorCode ? (ERROR_CODE_TEXT[row.errorCode] ?? "失败") : "—"}
+                </td>
               </tr>
             ))}
           </tbody>
@@ -392,14 +394,14 @@ export default async function ResultPage({
         <div className="card">
           <div className="card-head">
             <h2>问答对比：AI 回答提到了谁</h2>
-            <span className="muted">同一批回答，同一套判定规则</span>
+            <span className="muted">同一批回答，用同一个标准判断</span>
           </div>
           <table>
             <thead>
               <tr>
                 <th>主体</th>
-                <th>被提到的回答</th>
-                <th>样本数</th>
+                <th>提到它的回答</th>
+                <th>有效回答</th>
                 <th>提及率</th>
                 <th>95% 区间</th>
               </tr>
@@ -418,46 +420,49 @@ export default async function ResultPage({
               ))}
             </tbody>
           </table>
-          <p className="note">这不是推荐位次：AI 提到谁，只说明它在这次回答里想到了谁。</p>
+          <p className="note">这不是排名：AI 提到谁，只说明它这次回答时想到了谁。</p>
         </div>
       )}
 
-      {/* ---------- 3. AI 引用谁 ---------- */}
+      {/* ---------- 3. AI 引用谁 ----------
+          只说「有没有数据」和「比例怎么算」；不回讲通道为何拿不到来源、
+          不回讲测量盲区——那些是我们的实现细节，客户看到只会以为报告坏了。 */}
       <div className="card">
         <div className="card-head">
-          <h2>AI 回答引用的域名分布</h2>
-          <span className="muted">
-            {report.citationDomainMeta.citedAnswers} / {report.citationDomainMeta.totalAnswers} 条回答带引用
-          </span>
+          <h2>AI 回答里引用了哪些网站</h2>
+          {report.citationDomains.length > 0 && (
+            <span className="muted">
+              {report.citationDomainMeta.citedAnswers} 条回答里提到了网站来源
+            </span>
+          )}
         </div>
         {report.citationDomains.length === 0 ? (
-          <p className="note">
-            这一批回答里没有出现任何网页来源，所以这里暂时没有可展示的数据。
-          </p>
+          <p className="note">这次没有拿到 AI 回答里的来源网站，所以这一项没有数据。</p>
         ) : (
-          <div className="bars">
-            {report.citationDomains.map((row) => (
-              <div className="bar-row" key={row.domain}>
-                <span className="bar-label" title={row.domain}>
-                  {row.domain}
-                </span>
-                <span className="bar-track">
-                  <span
-                    className="bar-fill"
-                    style={{ width: `${Math.max(2, ((row.share ?? 0) / maxShare) * 100)}%` }}
-                  />
-                </span>
-                <span className="bar-value">
-                  {pct(row.share)} · {row.answers}
-                </span>
-              </div>
-            ))}
-          </div>
+          <>
+            <div className="bars">
+              {report.citationDomains.map((row) => (
+                <div className="bar-row" key={row.domain}>
+                  <span className="bar-label" title={row.domain}>
+                    {row.domain}
+                  </span>
+                  <span className="bar-track">
+                    <span
+                      className="bar-fill"
+                      style={{ width: `${Math.max(2, ((row.share ?? 0) / maxShare) * 100)}%` }}
+                    />
+                  </span>
+                  <span className="bar-value">
+                    {pct(row.share)} · {row.answers}
+                  </span>
+                </div>
+              ))}
+            </div>
+            <p className="note">
+              比例按「提到了网站来源的回答」算，不是全部回答；同一个回答里同一个网站只算一次。
+            </p>
+          </>
         )}
-        <p className="note">
-          比例按「带引用的回答数」计算，不是全部回答——多数回答不引用任何链接，用总数当分母会把占比压成假象。
-          同一回答里同域名只算一次命中。共 {report.citationDomainMeta.distinctDomains} 个域名。
-        </p>
       </div>
 
       {/* ---------- 4. 凭什么 ---------- */}
@@ -465,7 +470,7 @@ export default async function ResultPage({
         <div className="card-head">
           <h2>证据清单</h2>
           {/* 文案必须说实话：原文不再随页面下发，点开才拉（避免整包原文进服务端日志） */}
-          <span className="muted">{report.evidence.length} 条有效回答，展开后加载原文</span>
+          <span className="muted">{report.evidence.length} 条有效回答，点开可以看原文</span>
         </div>
         <EvidenceList
           runId={id}
@@ -478,6 +483,10 @@ export default async function ResultPage({
             explicitUnknown: item.explicitUnknown,
           }))}
         />
+        {/* 留资入口在页面下方，这里必须明说「往下走」，否则客户看完清单就走了 */}
+        <p className="note">
+          想让我们帮你逐条解读，请在页面下方留下联系方式，我们的专业 GEO 测评师会与你联系。
+        </p>
       </div>
 
       {/* ---------- 边界 ---------- */}
@@ -485,10 +494,10 @@ export default async function ResultPage({
         <h2>这份报告怎么读</h2>
         <h3>本次统计方式</h3>
         <ul className="plain">
-          <li>只调各 AI 平台直连接口，出网白名单外一律拒绝；不含任何内容平台数据。</li>
-          <li>样本数 = 有效回答数（{report.sample.valid} 条）；失败与跳过不算样本，也不当作 0%。</li>
-          <li>提及判定为确定性规则：品牌名归一化后按句匹配，明确拒答按未提及计。</li>
-          <li>区间为 Wilson 95%，小样本下比正态近似更宽、更诚实。</li>
+          <li>这份报告只问了各个 AI，没有掺入任何内容平台的数据。</li>
+          <li>只算有效回答（{report.sample.valid} 条）；失败或跳过的请求不算，也不会当成 0%。</li>
+          <li>判断有没有提到品牌用的是固定规则，换谁看都是同一个结果；AI 明确说不了解的，按「没提到」算。</li>
+          <li>百分比后面的区间是误差范围：回答越少区间越宽，这是如实呈现，不是出错。</li>
         </ul>
         <h3 style={{ marginTop: 18 }}>能力边界</h3>
         <ul className="plain">
@@ -517,7 +526,7 @@ export default async function ResultPage({
         <div className="card">
           <div className="card-head">
             <h2>需要人工拆解？</h2>
-            <span className="muted">{PRIVACY_VERSION}</span>
+            <span className="muted">隐私声明版本 {PRIVACY_VERSION}</span>
           </div>
           {existingLeads.length > 0 ? (
             <p className="note note--ok">

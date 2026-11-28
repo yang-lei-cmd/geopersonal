@@ -509,10 +509,10 @@ function sourcesRow(report: DiagnosisReport): DiagnosisRow {
       label,
       metric,
       verdict: "unknown",
-      conclusion: "这次一条引用都没回传：多半是通道不回传来源，属于测量盲区，不等于 AI 没引用",
-      basis: `被引用回答 0/${meta.totalAnswers} · 最大引用域名：${topText} · 直连通道的 sources 为空数组是「没有回传」，不是「没有信源」`,
-      action: "换带回传的通道，或人工抽 3–5 条回答看它引用了谁；拿到来源再谈抢信源",
-      unknownReason: `${meta.totalAnswers} 条有效回答里一条来源都没回传，属于测量盲区`,
+      conclusion: "这次没有拿到 AI 回答里的来源网站（不代表它没引用，只是我们没拿到）",
+      basis: `${meta.totalAnswers} 条回答里都没有出现网站来源`,
+      action: "想看清它到底引用了谁，可以让我们的专业测评师人工挑几条回答帮你看",
+      unknownReason: "回答里没有出现网站来源，这一项暂时看不清",
     };
   }
 
@@ -532,7 +532,7 @@ function sourcesRow(report: DiagnosisReport): DiagnosisRow {
         ? "把「AI 已引用的站点」列成清单，逐站补内容，优先攻引用次数最多的"
         : "先做 3–5 个高权重站的落地页（知乎问答、行业媒体稿、官网对比页），再看覆盖率";
 
-  return { key: "sources", label, metric, verdict, conclusion, basis: `最大引用域名：${topText}`, action };
+  return { key: "sources", label, metric, verdict, conclusion, basis: `被提到最多的网站：${topText}`, action };
 }
 
 function sampleRow(report: DiagnosisReport): DiagnosisRow {
@@ -621,7 +621,7 @@ function headlineOf(verdict: DiagnosisVerdict, report: DiagnosisReport): string 
     return `AI 已经稳定看见你（${pct(report.mentionRate.p)}，n = ${report.mentionRate.n}）——这版可以直接对外引用`;
   }
   if (verdict === "medium") {
-    return "AI 有时能看到你：这份结论够用来排优先级；要对外引用具体数字，建议先把样本补齐再复述";
+    return "AI 有时能看到你：这份结论够用来排优先级";
   }
   // 「弱」有两种：真的看不见，或者看见了但站不住（稳定性/样本拖累）——后者说成看不见就是撒谎。
   if (report.mentionRate.p !== null && report.mentionRate.p >= VISIBILITY_MEDIUM) {

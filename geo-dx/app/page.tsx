@@ -240,11 +240,10 @@ export default function HomePage(): React.ReactElement {
         <div className="card">
           <div className="card-head">
             <h2>免费诊断</h2>
-            <span className="pill pill--ok">standard 档 · 不收费</span>
+            <span className="pill pill--ok">免费体验</span>
           </div>
           <p className="muted" style={{ margin: "0 0 8px", fontSize: 13.5 }}>
-            每次固定 4 题 × 2 轮（同一家引擎分 A / B 两批做一致性校验），约 1–3 分钟出报告。
-            每个 IP 每小时最多 {free.perIpMax} 次，全站每天 {free.globalDailyMax} 次。
+            每次 4 个问题、每个问题问 2 遍，约 1–3 分钟出报告。
           </p>
           <p className="note">
             报告保留 <strong>{free.reportTtlDays} 天</strong>后自动删除。
@@ -409,7 +408,7 @@ export default function HomePage(): React.ReactElement {
                 setRounds(Number.isFinite(parsed) ? Math.min(5, Math.max(1, Math.floor(parsed) || 1)) : 1);
               }}
             />
-            <span className="hint">1–5 轮。轮次越多区间越窄，但调用数线性增长。</span>
+            <span className="hint">1–5 轮。轮次越多结果越稳定，等待时间也越长。</span>
           </div>
         </div>
 

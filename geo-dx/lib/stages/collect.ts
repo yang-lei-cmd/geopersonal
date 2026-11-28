@@ -186,7 +186,7 @@ export async function collect(
   const cost: CostEstimate = {
     aiCalls: tally.executed,
     chains: engines.length,
-    note: `共发出 ${tally.executed} 次 AI 调用（计划 ${spec.plannedCalls} 次），全部为各家平台的直连 API，按各平台公开价格自行结算。`,
+    note: `共完成 ${tally.executed} 次提问（计划 ${spec.plannedCalls} 次），全部为各家平台的直连 API，按各平台公开价格自行结算。`,
   };
 
   return { cells, tally, engineStatus, cost };
