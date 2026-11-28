@@ -102,7 +102,7 @@ export function evaluateGate(input: GateInput): GateVerdict {
       ...base,
       status: "rejected",
       delta,
-      reason: `两条链路不一致：Jaccard ${stats.jaccard.toFixed(2)}（阈值 ${thresholds.minJaccard}），提及率差 ${(delta * 100).toFixed(1)}pp（上限 ${(thresholds.maxDelta * 100).toFixed(0)}pp），需退回补采`,
+      reason: `两条链路不一致：Jaccard ${stats.jaccard.toFixed(2)}（阈值 ${thresholds.minJaccard}），提及率差 ${(delta * 100).toFixed(1)}pp（上限 ${(thresholds.maxDelta * 100).toFixed(0)}pp）；建议人工复测确认`,
     };
   }
 

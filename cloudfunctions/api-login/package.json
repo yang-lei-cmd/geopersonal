@@ -1,0 +1,10 @@
+{
+  "name": "api-login",
+  "version": "1.0.0",
+  "description": "CloudBase 管理后台登录接口（bcrypt 校验 + HMAC token）",
+  "main": "index.js",
+  "dependencies": {
+    "@cloudbase/node-sdk": "4.2.1",
+    "bcryptjs": "3.0.2"
+  }
+}

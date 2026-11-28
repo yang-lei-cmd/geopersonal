@@ -1,0 +1,10 @@
+{
+  "name": "geo-persist",
+  "version": "1.0.0",
+  "private": true,
+  "description": "geo-dx 报告持久化中转：HTTP 触发，代写/代读云存储",
+  "main": "index.js",
+  "dependencies": {
+    "@cloudbase/node-sdk": "^3.0.0"
+  }
+}

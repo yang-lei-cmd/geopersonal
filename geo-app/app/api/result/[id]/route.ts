@@ -5,6 +5,7 @@
 //  - 显式 force-dynamic + no-store，避免 404 被缓存后长期拿不到报告
 import { NextResponse } from "next/server";
 import { db } from "@/lib/db";
+import { loadRemoteJob } from "@/lib/remote";
 
 export const dynamic = "force-dynamic";
 
@@ -24,6 +25,11 @@ export async function GET(
   } catch (err) {
     console.error("[api/result] 读取存储失败:", err);
     return NextResponse.json({ error: "服务暂时不可用" }, { status: 503 });
+  }
+
+  // 本机没有 → 回读 PG（换实例/冷启动后报告不丢）
+  if (!job) {
+    job = (await loadRemoteJob(id)) ?? undefined;
   }
 
   if (!job || job.status !== "completed" || !job.result) {

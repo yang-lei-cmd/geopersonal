@@ -4,6 +4,7 @@
 // 只给中性文案；原文留在服务端日志。显式 no-store 避免轮询被缓存。
 import { NextRequest, NextResponse } from "next/server";
 import { db } from "@/lib/db";
+import { loadRemoteJob } from "@/lib/remote";
 
 export const dynamic = "force-dynamic";
 
@@ -15,6 +16,11 @@ export async function GET(_req: NextRequest, { params }: { params: Promise<{ id:
   } catch (err) {
     console.error("[api/status] 读取存储失败:", err);
     return NextResponse.json({ error: "服务暂时不可用" }, { status: 503 });
+  }
+
+  // 本机没有 → 回读 PG；轮询落到另一个实例/冷启动换容器时靠这条兜底
+  if (!job) {
+    job = (await loadRemoteJob(id)) ?? undefined;
   }
 
   if (!job) {

@@ -1,0 +1,9 @@
+{
+  "name": "api-job",
+  "version": "1.0.0",
+  "description": "geo-app 诊断任务落库入口（PG geo_app_jobs 表）",
+  "main": "index.js",
+  "dependencies": {
+    "@cloudbase/node-sdk": "4.2.1"
+  }
+}

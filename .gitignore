@@ -49,7 +49,22 @@ nio_sources.json
 eng_*.txt
 eng_*.md
 test.docx
-({id
 
 # gate CLI 本机配置（含 .env 密钥）
 gate/
+
+# ---- 本地缓存 / 临时工作区（不入库）----
+.npm-cache/
+.geo-cache/
+.handoff/
+.tmp-scan/
+_inbox/
+_probe/
+dsh-archive/
+dsh-bili-compaction-fix/
+dsh-model-fallback/
+
+# 根目录 data/ 含任务与用户信息，绝不提交
+/data/
+# 测试用本地密钥（仅本机存在）
+test/.env.test

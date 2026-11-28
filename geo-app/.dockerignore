@@ -1,0 +1,14 @@
+node_modules
+.next
+.git
+.gitignore
+*.log
+.env
+.env.local
+.env.*.local
+data
+tests
+scripts/check-*.mjs
+redfox-proxy/proxy*.log
+tmp
+.tmp*

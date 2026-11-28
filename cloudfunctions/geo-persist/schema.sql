@@ -1,0 +1,12 @@
+-- ============================================================
+-- 【已废弃 · 不要执行】
+--
+-- geo_dx_jobs / geo_dx_leads / geo_dx_list_jobs / geo_dx_purge 的唯一账本已迁移到：
+--   cloudbase/migrations/20261127225000_geo_dx_jobs.sql
+--   cloudbase/migrations/20261127232500_geo_dx_leads.sql
+--   cloudbase/migrations/20261128081500_geo_dx_helpers.sql
+--
+-- 保留这个文件只为历史引用：它与上面三个迁移重复维护，容易漂移
+-- （曾出现过「库里有函数、仓里没 DDL」的情况）。
+-- 新的建库/换环境请只跑 cloudbase/migrations，不要执行本文件。
+-- ============================================================

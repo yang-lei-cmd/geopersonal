@@ -1,0 +1,11 @@
+{
+  "name": "api-admin",
+  "version": "1.1.0",
+  "description": "CloudBase 管理后台统一接口（用户/内容/导入导出/日志，PG via app.rdb）",
+  "main": "index.js",
+  "dependencies": {
+    "@cloudbase/node-sdk": "4.2.1",
+    "bcryptjs": "3.0.2",
+    "cos-nodejs-sdk-v5": "2.14.6"
+  }
+}

@@ -35,10 +35,53 @@ function rateLimited(ip: string): boolean {
 }
 
 function clientIp(req: NextRequest): string {
+  // 优先网关写入的 x-real-ip；没有再看 XFF 最后一跳（前缀客户端可伪造）
+  const real = req.headers.get("x-real-ip");
+  if (real && real.trim()) return real.trim();
   const fwd = req.headers.get("x-forwarded-for");
-  // 只在受控反代显式覆写时信任转发头；直接面向客户端时不能把伪造 IP 当身份。
-  if (process.env.GEO_TRUST_PROXY === "true" && fwd) return fwd.split(",")[0]!.trim();
-  return req.headers.get("x-real-ip") ?? "local";
+  if (fwd) {
+    const parts = fwd.split(",").map((s) => s.trim()).filter(Boolean);
+    if (parts.length) return parts[parts.length - 1]!;
+  }
+  return "local";
+}
+
+/** 远端放行时也在本地记一笔：远端抖动期间每个实例仍有兜底额度 */
+function recordLocalHit(ip: string) {
+  const now = Date.now();
+  const arr = (hits.get(ip) ?? []).filter((t) => now - t < RATE_WINDOW_MS);
+  arr.push(now);
+  hits.set(ip, arr);
+  if (hits.size > 5000) {
+    for (const [k, v] of hits) {
+      if (v.every((t) => now - t >= RATE_WINDOW_MS)) hits.delete(k);
+    }
+  }
+}
+
+/**
+ * 持久限流：走 api-job 的 bump_rate（PG 原子计数），多实例/冷启动共享窗口。
+ * 返回 null 表示远端不可用，调用方退回进程内 Map 兜底。
+ */
+async function remoteRate(bucket: string): Promise<"allow" | "deny" | null> {
+  const url = process.env.GEO_JOB_INGEST_URL;
+  const secret = process.env.GEO_JOB_INGEST_SECRET;
+  if (!url || !secret) return null;
+  try {
+    const res = await fetch(url, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "x-ingest-secret": secret },
+      body: JSON.stringify({ op: "rate", bucket: bucket, windowSeconds: 3600, limit: RATE_MAX }),
+      signal: AbortSignal.timeout(800),
+    });
+    if (!res.ok) return null;
+    const data = (await res.json()) as { ok?: boolean; allowed?: boolean };
+    if (!data || !data.ok) return null;
+    return data.allowed === false ? "deny" : "allow";
+  } catch (err) {
+    console.warn("[submit] 远端限流不可用，退回进程内计数:", err instanceof Error ? err.message : err);
+    return null;
+  }
 }
 
 /** 品牌名：2–50 字符，拒绝控制字符与首尾空白 */
@@ -67,18 +110,32 @@ function validateSite(raw: string): { ok: true; value: string } | { ok: false; e
   }
 }
 
+/** 读取请求体并硬截断：Content-Length 可缺失（chunked），不能只信它 */
+async function readBodyLimited(req: NextRequest, limit: number): Promise<string | null> {
+  const reader = req.body?.getReader();
+  if (!reader) return "";
+  const decoder = new TextDecoder();
+  let size = 0;
+  let out = "";
+  while (true) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    size += value.byteLength;
+    if (size > limit) {
+      try { await reader.cancel(); } catch { /* ignore */ }
+      return null;
+    }
+    out += decoder.decode(value, { stream: true });
+  }
+  out += decoder.decode();
+  return out;
+}
+
 export async function POST(req: NextRequest) {
   const contentLength = Number(req.headers.get("content-length") ?? 0);
   if (contentLength > 16_384) return NextResponse.json({ error: "请求体过大" }, { status: 413 });
   const contentType = req.headers.get("content-type")?.split(";", 1)[0]?.trim().toLowerCase();
   if (contentType !== "application/json") return NextResponse.json({ error: "请使用 application/json" }, { status: 415 });
-  const ip = clientIp(req);
-  if (rateLimited(ip)) {
-    return NextResponse.json(
-      { error: "提交过于频繁，请稍后再试" },
-      { status: 429, headers: { "Retry-After": "600" } }
-    );
-  }
 
   let body: {
     brandName?: string;
@@ -91,13 +148,26 @@ export async function POST(req: NextRequest) {
     sampling?: unknown;
   };
   try {
-    body = await req.json();
+    const raw = await readBodyLimited(req, 16_384);
+    if (raw === null) return NextResponse.json({ error: "请求体过大" }, { status: 413 });
+    body = JSON.parse(raw);
   } catch {
     return NextResponse.json({ error: "invalid json" }, { status: 400 });
   }
 
   const parsed = parseSubmission(body);
   if (!parsed.ok) return NextResponse.json({ error: parsed.error }, { status: 400 });
+
+  // 限流放在校验之后：只有「合法提交」才消耗额度，坏请求不再牵连同出口 IP 的其他人
+  const ip = clientIp(req);
+  const verdict = await remoteRate("submit:" + ip);
+  if (verdict === "deny" || (verdict === null && rateLimited(ip))) {
+    return NextResponse.json(
+      { error: "提交过于频繁，请稍后再试" },
+      { status: 429, headers: { "Retry-After": "600" } }
+    );
+  }
+  recordLocalHit(ip);
   const { brandName, officialSite, phone, email, industry, competitors, deepAnalysis, sampling } = parsed.value;
 
   const id = crypto.randomBytes(8).toString("hex");
@@ -127,5 +197,32 @@ export async function POST(req: NextRequest) {
   }
 
   enqueue(job);
+
+  // 线索落库（失败不影响提交）：容器内没有 PG 直连权限，交给 api-lead 云函数写入 leads 表
+  void pushLead({ brandName, phone, email, industry, jobId: id, officialSite });
+
   return NextResponse.json({ jobId: id });
+}
+
+/** 把本次提交的关键联系信息推送到 CloudBase 云函数（异步、失败只记日志） */
+async function pushLead(payload: Record<string, unknown>): Promise<void> {
+  const url = process.env.LEAD_INGEST_URL;
+  const secret = process.env.LEAD_INGEST_SECRET;
+  if (!url || !secret) {
+    console.warn("[submit] LEAD_INGEST_URL/SECRET 未配置，跳过线索落库");
+    return;
+  }
+  try {
+    const res = await fetch(url, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "x-ingest-secret": secret },
+      body: JSON.stringify(payload),
+      signal: AbortSignal.timeout(3000),
+    });
+    if (!res.ok) {
+      console.error("[submit] lead ingest 失败:", res.status, (await res.text()).slice(0, 300));
+    }
+  } catch (err) {
+    console.error("[submit] lead ingest 异常:", err instanceof Error ? err.message : err);
+  }
 }

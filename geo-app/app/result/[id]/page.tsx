@@ -13,6 +13,7 @@ import SourceDistribution from "@/components/diagnosis/SourceDistribution";
 import CitationDomains from "@/components/diagnosis/CitationDomains";
 import CompetitorMentions from "@/components/diagnosis/CompetitorMentions";
 import EvidenceCarousel from "@/components/diagnosis/EvidenceCarousel";
+import EvidenceNarrative from "@/components/diagnosis/EvidenceNarrative";
 import {
   DiagnosisResult,
   ENGINES,
@@ -151,6 +152,11 @@ export default function ResultPage() {
             : "本报告只记录单轮品牌提示下的观察。真实推荐位次、官网引用、引用支持率、主体消歧和事实准确率均未测量。"}
         </p>
       )}
+
+      {/* 证据解读：把这一轮回答翻成人话，含推断段落单独标注 */}
+      <Card title="证据解读">
+        <EvidenceNarrative result={r} brandName={data.request.brandName} />
+      </Card>
 
       {/* 本次口径与降级说明 */}
       {(r.warnings?.length ?? 0) > 0 && (

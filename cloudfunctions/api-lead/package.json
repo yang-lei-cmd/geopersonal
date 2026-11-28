@@ -1,0 +1,9 @@
+{
+  "name": "api-lead",
+  "version": "1.0.0",
+  "description": "geo-app 线索落库入口（PG leads 表）",
+  "main": "index.js",
+  "dependencies": {
+    "@cloudbase/node-sdk": "4.2.1"
+  }
+}

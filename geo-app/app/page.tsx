@@ -33,6 +33,12 @@ export default function Home() {
     { id: "auto", name: "自动识别（按品牌名）", baselineTerm: null },
   ]);
   const [industriesFromProxy, setIndustriesFromProxy] = useState(true);
+  // 实际启用的引擎（由 /api/engines 按服务端是否配了 key 判定）；文案据此渲染
+  const [engineInfo, setEngineInfo] = useState<{
+    enabledNames: string[];
+    disabledNames: string[];
+    totalCount: number;
+  } | null>(null);
 
   // 竞品：留空则不查竞品；深度诊断：默认关，开启后会多花时间与模型额度
   const [competitorsText, setCompetitorsText] = useState("");
@@ -74,6 +80,29 @@ export default function Home() {
       })
       .catch(() => {
         if (!cancelled) setIndustriesFromProxy(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  // 哪些引擎真的能跑，取决于服务端配了哪些 key；拿不到就退回中性文案，不硬写引擎名
+  useEffect(() => {
+    let cancelled = false;
+    fetch("/api/engines", { cache: "no-store" })
+      .then((res) => (res.ok ? res.json() : Promise.reject(new Error(String(res.status)))))
+      .then((data: { enabledNames?: unknown; disabledNames?: unknown; totalCount?: unknown }) => {
+        if (cancelled) return;
+        const asNames = (v: unknown): string[] =>
+          Array.isArray(v) ? v.filter((x): x is string => typeof x === "string") : [];
+        setEngineInfo({
+          enabledNames: asNames(data.enabledNames),
+          disabledNames: asNames(data.disabledNames),
+          totalCount: typeof data.totalCount === "number" ? data.totalCount : 0,
+        });
+      })
+      .catch(() => {
+        // 静默失败：文案落到中性兜底，不影响提交
       });
     return () => {
       cancelled = true;
@@ -203,6 +232,15 @@ export default function Home() {
 
   const brand = brandName || "该品牌";
 
+  // 文案口径：还没拿到 / 一个 key 都没配时，不点名任何具体引擎。
+  // 用「主流 AI 引擎」而不是「已配置的 AI 引擎」——后者在 SSR 首屏（爬虫、截图存档、
+  // hydration 前的肉眼）会像一句没填完的占位文案。
+  const enabledEngineText =
+    engineInfo && engineInfo.enabledNames.length > 0
+      ? engineInfo.enabledNames.join(" / ")
+      : "主流 AI 引擎";
+  const enabledEngineCount = engineInfo ? engineInfo.enabledNames.length : null;
+
   return (
     <main className="mx-auto flex max-w-5xl flex-col gap-8 px-4 py-10">
       {/* 主区 */}
@@ -211,7 +249,8 @@ export default function Home() {
           生成本次品牌 AI 回答观察报告
         </h1>
         <p className="text-sm text-[#475569]">
-          提交品牌信息，我们会用豆包 / Kimi / DeepSeek 三个引擎实时提问，
+          提交品牌信息，我们会用 {enabledEngineText} 实时提问
+          {enabledEngineCount !== null ? `（当前启用 ${enabledEngineCount} 个引擎）` : ""}，
           记录每个引擎的原始回答，统计品牌是否被提及，并给出各平台的品牌内容量分布。
           每个引擎的成败都会如实标注，不会用推断值补齐。
         </p>
@@ -377,15 +416,20 @@ export default function Home() {
         </Card>
       )}
 
-      {/* 三个卖点（与实现一致：3 引擎、如实标注、证据留存） */}
+      {/* 三个卖点（与实现一致：实际启用的引擎、如实标注、证据留存） */}
       <section id="service" className="grid grid-cols-1 gap-4 sm:grid-cols-3">
         <Card>
           <div className="flex flex-col gap-1">
             <div className="text-lg font-semibold text-[#0F172A]">
-              三引擎实时提问
+              {enabledEngineCount !== null
+                ? `${enabledEngineCount} 引擎实时提问`
+                : "多引擎实时提问"}
             </div>
             <div className="text-xs text-[#475569]">
-              豆包 / Kimi / DeepSeek 逐个真实调用，失败即标注失败，不用模拟值冒充。
+              {enabledEngineText} 逐个真实调用，失败即标注失败，不用模拟值冒充。
+              {engineInfo && engineInfo.disabledNames.length > 0
+                ? ` 另有 ${engineInfo.disabledNames.join(" / ")} 暂未接入，报告中如实标为「未启用」。`
+                : ""}
             </div>
           </div>
         </Card>
