@@ -24,6 +24,7 @@
 import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
+import { deleteVerifyCodeRemote, putVerifyCodeRemote, takeVerifyCodeRemote } from "./persist";
 
 /** 验证码有效期：10 分钟 */
 export const CODE_TTL_MS = 10 * 60 * 1000;
@@ -433,4 +434,62 @@ export function resetVerifyCodes(options: ResetOptions = {}): void {
   } catch {
     // 删不掉就算了：下一次 load 还会读到它，测试自己看着办
   }
+}
+
+// ------------------------------------------------------------
+// 云端副本（容器发版/重启会丢 data 目录，正在验证的用户不该拿到 CODE_MISSING）
+// ------------------------------------------------------------
+
+/**
+ * 发码 + 把哈希写到云端。
+ *
+ * 本地仍是快路径：云端写失败也不影响本次发码（用户照常收信），
+ * 只是这次发版后重启会丢——所以只记日志，不阻断。
+ */
+export async function issueCodeWithCloud(
+  emailRaw: unknown,
+  options: IssueCodeOptions = {},
+): Promise<IssueCodeResult> {
+  const result = issueCode(emailRaw, options);
+  if (result.ok) {
+    const email = normalizeEmail(emailRaw);
+    const pushed = await putVerifyCodeRemote({
+      email,
+      codeHash: hashCode(email, result.code),
+      expiresAt: result.expiresAt,
+    });
+    if (!pushed) console.warn("[verify-codes] 云端写码失败（本地仍有效，重启会丢）");
+  }
+  return result;
+}
+
+/**
+ * 验码：先本地（未配持久化时行为与以前完全一致），本地没有该邮箱的码
+ * （典型是容器刚发版/重启）再问云端。
+ */
+export async function checkCodeWithCloud(
+  emailRaw: unknown,
+  codeRaw: unknown,
+  options: CheckCodeOptions = {},
+): Promise<CheckCodeResult> {
+  const email = normalizeEmail(emailRaw);
+  const code = typeof codeRaw === "string" ? codeRaw.trim() : "";
+  if (!email || !code) return { ok: false, reason: "MISSING" };
+
+  const local = checkCode(email, code, options);
+  if (local.ok) {
+    // 本地成功后清掉云端副本；清不掉也有 10 分钟过期兜底
+    void deleteVerifyCodeRemote(email);
+    return local;
+  }
+  // 本地已能明确判定（错码/过期/作废）就直接用，不必再问云端
+  if (local.reason !== "MISSING") return local;
+
+  const remote = await takeVerifyCodeRemote(email, hashCode(email, code));
+  if (remote === null) return { ok: false, reason: "MISSING" };
+  if (remote === "ok") return { ok: true };
+  if (remote === "wrong") return { ok: false, reason: "WRONG" };
+  if (remote === "expired") return { ok: false, reason: "EXPIRED" };
+  if (remote === "too_many") return { ok: false, reason: "TOO_MANY" };
+  return { ok: false, reason: "MISSING" };
 }

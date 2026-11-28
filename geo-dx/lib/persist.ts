@@ -530,6 +530,76 @@ export async function fetchEmailBound(email: string): Promise<boolean | null> {
 // 容器重建后本地列表是空的，但云端还有记录：/history 与 /admin 需要合并。
 // 清理同理——「30 天删除」必须对云端也成立，否则这句承诺只对本地成立。
 
+// ── 邮箱验证码（云端副本，防发版/重启丢码）──────────────────
+export type RemoteCodeResult = "ok" | "wrong" | "expired" | "missing" | "too_many" | null;
+
+/** 把一条验证码的哈希写到云端；失败返回 false（本地仍然可用） */
+export async function putVerifyCodeRemote(input: {
+  email: string;
+  codeHash: string;
+  expiresAt: string;
+}): Promise<boolean> {
+  if (!persistEnabled()) return false;
+  try {
+    assertInfraEgressAllowed(PERSIST_URL, "持久化中转（写验证码）");
+    const res = await fetch(PERSIST_URL, {
+      method: "POST",
+      headers: { "content-type": "application/json", "x-persist-token": PERSIST_TOKEN },
+      body: JSON.stringify({ kind: "code_put", code: input }),
+      signal: AbortSignal.timeout(TIMEOUT_MS),
+      redirect: "manual",
+    });
+    return res.ok;
+  } catch {
+    return false;
+  }
+}
+
+/** 云端原子取码；null = 云端不可用（调用方按本地/失败处理） */
+export async function takeVerifyCodeRemote(email: string, codeHash: string): Promise<RemoteCodeResult> {
+  if (!persistEnabled()) return null;
+  const normalized = typeof email === "string" ? email.trim().toLowerCase() : "";
+  if (!normalized) return null;
+  try {
+    assertInfraEgressAllowed(PERSIST_URL, "持久化中转（校验码）");
+    const res = await fetch(PERSIST_URL, {
+      method: "POST",
+      headers: { "content-type": "application/json", "x-persist-token": PERSIST_TOKEN },
+      body: JSON.stringify({ kind: "code_take", email: normalized, codeHash }),
+      signal: AbortSignal.timeout(TIMEOUT_MS),
+      redirect: "manual",
+    });
+    if (!res.ok) return null;
+    const body = (await res.json().catch(() => null)) as { result?: unknown } | null;
+    const value = typeof body?.result === "string" ? body.result : "";
+    if (value === "ok" || value === "wrong" || value === "expired" || value === "missing" || value === "too_many") {
+      return value;
+    }
+    return null;
+  } catch {
+    return null;
+  }
+}
+
+/** 删除云端验证码（成功校验后 / 发信失败撤码） */
+export async function deleteVerifyCodeRemote(email: string): Promise<void> {
+  if (!persistEnabled()) return;
+  const normalized = typeof email === "string" ? email.trim().toLowerCase() : "";
+  if (!normalized) return;
+  try {
+    assertInfraEgressAllowed(PERSIST_URL, "持久化中转（删验证码）");
+    await fetch(PERSIST_URL, {
+      method: "POST",
+      headers: { "content-type": "application/json", "x-persist-token": PERSIST_TOKEN },
+      body: JSON.stringify({ kind: "code_del", email: normalized }),
+      signal: AbortSignal.timeout(TIMEOUT_MS),
+      redirect: "manual",
+    });
+  } catch {
+    // 删不掉不影响主流程：码本身有 10 分钟过期
+  }
+}
+
 /** 云端作业摘要（列名来自 PG 函数 geo_dx_list_jobs，snake_case） */
 export interface CloudJobRow {
   id: string;

@@ -17,7 +17,7 @@
 import { NextResponse } from "next/server";
 import { isValidEmail, normalizeEmail, signEmailToken } from "@/lib/email-verify";
 import { clientIp, hit, peek } from "@/lib/rate-limit";
-import { checkCode } from "@/lib/verify-codes";
+import { checkCodeWithCloud } from "@/lib/verify-codes";
 import {
   maskEmail as maskVerifiedEmail,
   pushVerifiedEmail,
@@ -101,9 +101,9 @@ export async function POST(request: Request): Promise<NextResponse> {
     return fail("INVALID_EMAIL", "邮箱格式不正确，请返回上一步重新填写。", 400);
   }
 
-  let checked: ReturnType<typeof checkCode>;
+  let checked: Awaited<ReturnType<typeof checkCodeWithCloud>>;
   try {
-    checked = checkCode(email, codeRaw);
+    checked = await checkCodeWithCloud(email, codeRaw);
   } catch {
     // lib/verify-codes 在「文件读不动」时会上抛——那确实是服务端故障，别报成「码错了」
     console.error(`[verify-email/confirm] 验证码存储异常 ${maskEmail(email)}`);

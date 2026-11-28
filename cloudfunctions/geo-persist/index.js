@@ -257,6 +257,47 @@ async function handle(event) {
       return json(200, { ok: true, verifyId: id });
     }
 
+    // 邮箱验证码：写 / 取 / 删（云端副本，防容器发版丢码）
+    if (parsed && parsed.kind === "code_put") {
+      const code = parsed.code;
+      const email = code && typeof code.email === "string" ? code.email.trim().toLowerCase() : "";
+      const codeHash = code && typeof code.codeHash === "string" ? code.codeHash.trim() : "";
+      const expiresAt = code && typeof code.expiresAt === "string" ? code.expiresAt : "";
+      if (!email || email.indexOf("@") < 0 || email.length > 254) return json(400, { ok: false, error: "invalid email" });
+      if (!/^[0-9a-f]{64}$/.test(codeHash)) return json(400, { ok: false, error: "invalid codeHash" });
+      if (!expiresAt) return json(400, { ok: false, error: "invalid expiresAt" });
+      const out = await app().rdb().rpc("geo_dx_code_put", { p_email: email, p_hash: codeHash, p_expires: expiresAt });
+      if (out && out.error) return json(500, { ok: false, error: String(out.error.message || out.error).slice(0, 300) });
+      return json(200, { ok: true });
+    }
+
+    if (parsed && parsed.kind === "code_take") {
+      const email = parsed && typeof parsed.email === "string" ? parsed.email.trim().toLowerCase() : "";
+      const codeHash = parsed && typeof parsed.codeHash === "string" ? parsed.codeHash.trim() : "";
+      if (!email || email.indexOf("@") < 0 || !/^[0-9a-f]{64}$/.test(codeHash)) {
+        return json(400, { ok: false, error: "invalid code_take payload" });
+      }
+      const out = await app().rdb().rpc("geo_dx_code_take", { p_email: email, p_hash: codeHash });
+      if (out && out.error) return json(500, { ok: false, error: String(out.error.message || out.error).slice(0, 300) });
+      const raw = out && out.data !== undefined ? out.data : out;
+      // rpc 可能回字符串、单行对象或数组：三种都要能取到 'ok'/'wrong'/...
+      let value = raw;
+      if (Array.isArray(value)) value = value[0];
+      if (value && typeof value === "object") {
+        value = value.geo_dx_code_take !== undefined ? value.geo_dx_code_take : Object.values(value)[0];
+      }
+      if (typeof value !== "string") value = "missing";
+      return json(200, { ok: true, result: value.slice(0, 20) });
+    }
+
+    if (parsed && parsed.kind === "code_del") {
+      const email = parsed && typeof parsed.email === "string" ? parsed.email.trim().toLowerCase() : "";
+      if (!email || email.indexOf("@") < 0) return json(400, { ok: false, error: "invalid email" });
+      const out = await app().rdb().rpc("geo_dx_code_del", { p_email: email });
+      if (out && out.error) return json(500, { ok: false, error: String(out.error.message || out.error).slice(0, 300) });
+      return json(200, { ok: true });
+    }
+
     const runId = parsed && typeof parsed.runId === "string" ? parsed.runId.trim() : "";
     if (!RUN_ID_RE.test(runId)) return json(400, { ok: false, error: "invalid runId" });
     if (!parsed || typeof parsed.job !== "object" || parsed.job === null) {

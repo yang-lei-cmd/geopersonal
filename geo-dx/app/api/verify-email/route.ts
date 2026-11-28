@@ -23,7 +23,7 @@ import { verifyEmailForFreeCheck } from "@/lib/email-verify";
 import { clientIp, hit, peek } from "@/lib/rate-limit";
 import { maskEmail as maskVerifiedEmail, isEmailUsedForFree, pushVerifiedEmail, recordVerifiedEmail } from "@/lib/verified-emails";
 import { sendVerificationCode, smtpConfigured } from "@/lib/mailer";
-import { CODE_TTL_MS, discardCode, issueCode } from "@/lib/verify-codes";
+import { CODE_TTL_MS, discardCode, issueCodeWithCloud } from "@/lib/verify-codes";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -134,7 +134,7 @@ export async function POST(request: Request): Promise<NextResponse> {
   // ---------------------------------------------------------------
   // 注意：这里**不**调 recordVerifiedEmail。code 模式下「校验过」= 真的收到信并填对码，
   // 那一步在 /api/verify-email/confirm 里落记录。提前落会把「只填了邮箱」当成「已用掉」。
-  const issued = issueCode(result.email);
+  const issued = await issueCodeWithCloud(result.email);
   if (!issued.ok) {
     // 冷却/窗口/全站上限：都是「等一等再来」，429。冷却给 Retry-After，其余不给（等 10 分钟才有意义）
     console.warn(`[verify-email] 发码被限 ${issued.code} ${maskEmail(result.email)}`);
