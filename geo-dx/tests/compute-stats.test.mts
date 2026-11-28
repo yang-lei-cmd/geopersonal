@@ -99,3 +99,37 @@ test("候选语义题一格都没有时：n=0、p=null（显示未测，而不�
   assert.equal(result.candidate.rate.n, 0);
   assert.equal(result.candidate.rate.p, null);
 });
+
+test("候选判定优先用 candidateMention（清单型答案），旧数据回退 brandMentioned", () => {
+  const result = computeStats({
+    spec: SPEC,
+    brandName: "蔚来",
+    cells: [
+      // 正文提到但不在清单里 → 提及 true，候选 false
+      cell({ engine: "deepseek", status: "ok", expectsList: true, answer: "蔚来不错\n1. 甲\n2. 乙\n3. 丙", brandMentioned: true, candidateMention: false, judged: "observed" }),
+      // 清单里点到 → 候选 true
+      cell({ engine: "qwen", status: "ok", expectsList: true, answer: "1. 蔚来\n2. 乙\n3. 丙", brandMentioned: true, candidateMention: true, judged: "observed" }),
+      // 旧数据没有 candidateMention → 回退 brandMentioned
+      cell({ engine: "qwen", status: "ok", expectsList: true, answer: "蔚来", brandMentioned: true, judged: "observed" }),
+    ],
+  });
+  assert.equal(result.candidate.cells, 3);
+  assert.equal(result.candidate.mentions, 2, "候选必须按 candidateMention 优先，不能把正文提及算进去");
+});
+
+test("分平台候选率：只输出有候选语义格子的引擎", () => {
+  const result = computeStats({
+    spec: SPEC,
+    brandName: "蔚来",
+    cells: [
+      cell({ engine: "deepseek", status: "ok", expectsList: true, answer: "1. 蔚来", brandMentioned: true, candidateMention: true, judged: "observed" }),
+      cell({ engine: "deepseek", status: "ok", expectsList: true, answer: "1. 甲", brandMentioned: false, candidateMention: false, judged: "observed" }),
+      cell({ engine: "qwen", status: "ok", answer: "蔚来", brandMentioned: true, judged: "observed" }),
+    ],
+  });
+  const deepseek = result.candidate.byEngine.find((row) => row.engine === "deepseek");
+  assert.ok(deepseek);
+  assert.equal(deepseek.cells, 2);
+  assert.equal(deepseek.rate.p, 0.5);
+  assert.equal(result.candidate.byEngine.some((row) => row.engine === "qwen"), false, "没有候选语义格子的引擎不出现在分平台表里");
+});

@@ -207,6 +207,7 @@ export default function PrintReportSheet({
               <th scope="col">状态</th>
               <th scope="col">有效回答</th>
               <th scope="col">提及率</th>
+              <th scope="col">候选率</th>
               <th scope="col">95% 区间</th>
               <th scope="col">失败</th>
             </tr>
@@ -218,6 +219,12 @@ export default function PrintReportSheet({
                 <td>{ENGINE_STATUS_TEXT[row.status] ?? row.status}</td>
                 <td>{row.rate.n}</td>
                 <td>{pct(row.rate.p)}</td>
+                <td>
+                  {(() => {
+                    const candidateRow = report.candidate?.byEngine.find((item) => item.engine === row.engine);
+                    return candidateRow && candidateRow.cells > 0 ? pct(candidateRow.rate.p) : "—";
+                  })()}
+                </td>
                 <td>{row.rate.ci95 ? `${pct(row.rate.ci95[0])} – ${pct(row.rate.ci95[1])}` : "—"}</td>
                 <td>{row.errorCode ?? "—"}</td>
               </tr>

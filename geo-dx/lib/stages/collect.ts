@@ -10,7 +10,7 @@
 // ============================================================
 import { callChat } from "../engine-client";
 import type { ResolvedEngine } from "../engines";
-import { judgeBrandText } from "../judge";
+import { isListAnswer, judgeBrandText, listContainsBrand } from "../judge";
 import { gateGroupForSlot } from "../sampling";
 import type {
   CostEstimate,
@@ -31,6 +31,8 @@ export interface CollectResult {
 
 export interface CollectOptions {
   brandName: string;
+  /** 品牌别名（可选）：回答里常用简称/英文名，交给 judge 一起匹配 */
+  aliases?: readonly string[];
   timeoutMs?: number;
   /** 每次调用之间的间隔（毫秒），给上游一点喘息 */
   gapMs?: number;
@@ -132,13 +134,23 @@ export async function collect(
         }
 
         counter.ok += 1;
-        const judged = judgeBrandText(result.answer, options.brandName);
+        const judged = judgeBrandText(result.answer, options.brandName, options.aliases ?? []);
+        // 候选判定（只对「应该给候选名单」的题面算）：清单型答案要求出现在某一条枚举项内，
+        // 非清单型退回 brandMentioned——避免"正文随口一提"被算成"进了候选名单"。
+        const listMode = slot.expectsList === true && isListAnswer(result.answer);
+        const candidateMention =
+          slot.expectsList === true
+            ? listMode
+              ? listContainsBrand(result.answer, options.brandName, options.aliases ?? [])
+              : judged.brandMentioned
+            : undefined;
         const cell: SampleCell = {
           ...slot,
           status: "ok",
           answer: result.answer,
           sources: result.sources,
           brandMentioned: judged.brandMentioned,
+          ...(candidateMention === undefined ? {} : { candidateMention }),
           judged: judged.brandMentioned ? "observed" : judged.explicitUnknown ? "explicit_unknown" : "observed",
           errorCode: null,
           durationMs: result.durationMs,

@@ -64,12 +64,26 @@ export function computeStats(input: StatsInput): StatsResult {
   const mentionRate = rateStat(tally.mentioned, tally.valid);
 
   // 候选命中率：分母只算「应该给候选名单」的题（expectsList=true）。
-  // 旧数据没有这个字段 → 一律不参与，返回 n=0/p=null，报告里显示「未测」而不是 0%。
+  // 命中优先用 candidateMention（清单型答案要求出现在枚举项内），没有该字段时回退 brandMentioned
+  // ——旧数据没有 candidateMention，全部按提及回退，不改变历史口径。
   const listCells = okCells.filter((cell) => cell.expectsList === true);
+  const isCandidate = (cell: SampleCell): boolean => cell.candidateMention ?? cell.brandMentioned;
   const candidate: CandidateStat = {
-    rate: rateStat(listCells.filter((cell) => cell.brandMentioned).length, listCells.length),
+    rate: rateStat(listCells.filter(isCandidate).length, listCells.length),
     cells: listCells.length,
-    mentions: listCells.filter((cell) => cell.brandMentioned).length,
+    mentions: listCells.filter(isCandidate).length,
+    // 分平台候选率：平台来源生态差异极大，合算会掩盖"某个平台根本不推荐你"
+    byEngine: spec.engines
+      .map((engineId) => {
+        const engineList = listCells.filter((cell) => cell.engine === engineId);
+        return {
+          engine: engineId,
+          name: engineName(engineId),
+          rate: rateStat(engineList.filter(isCandidate).length, engineList.length),
+          cells: engineList.length,
+        };
+      })
+      .filter((row) => row.cells > 0),
   };
 
   const byEngine: EngineRate[] = spec.engines.map((engineId) => {

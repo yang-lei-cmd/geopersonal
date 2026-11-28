@@ -115,6 +115,7 @@ export async function runJob(jobId: string): Promise<void> {
 
     const collected = await collect(spec, ready, {
       brandName: job.request.brandName,
+      aliases: job.request.aliases ?? [],
       signal: controller.signal,
     });
 

@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { coreBrandName, judgeBrandText, normalizeText } from "../lib/judge.ts";
+import { coreBrandName, isListAnswer, judgeBrandText, listContainsBrand, normalizeText } from "../lib/judge.ts";
 
 test("全角与大小写归一化后仍能命中", () => {
   const judged = judgeBrandText("我推荐ＡＢＣ科技，续航不错。", "abc科技");
@@ -73,3 +73,28 @@ test("去后缀不会把品牌名削成单字，也不会对纯 ASCII 短名乱�
   assert.equal(coreBrandName("小米之家"), "小米");
 });
 
+
+// ---------------- P1：别名 + 清单解析 ----------------
+test("别名能命中：客户填了英文名/简称时，回答里用简称也算提及", () => {
+  const answer = "推荐 Stone Media，它在品牌全案上口碑不错。";
+  const without = judgeBrandText(answer, "成都市问石传媒有限公司");
+  assert.equal(without.brandMentioned, false, "没有别名时不猜");
+  const withAlias = judgeBrandText(answer, "成都市问石传媒有限公司", ["Stone Media", "问石"]);
+  assert.equal(withAlias.brandMentioned, true);
+});
+
+test("清单型答案识别：≥3 条枚举项才算清单", () => {
+  assert.equal(isListAnswer("1. 甲公司\n2. 乙公司\n3. 丙公司"), true);
+  assert.equal(isListAnswer("- 甲公司\n- 乙公司\n- 丙公司"), true);
+  assert.equal(isListAnswer("1. 甲公司\n2. 乙公司"), false, "少于 3 条不当清单");
+  assert.equal(isListAnswer("甲公司不错，乙公司也可以，建议多比较。"), false);
+});
+
+test("清单里点到品牌才算候选；正文随口一提不算", () => {
+  const inList = "可以看这几家：\n1. 甲公司\n2. 问石传媒\n3. 丙公司";
+  const notInList = "先说结论：问石传媒这类公司不少。\n1. 甲公司\n2. 乙公司\n3. 丙公司";
+  assert.equal(listContainsBrand(inList, "问石传媒"), true);
+  assert.equal(listContainsBrand(notInList, "问石传媒"), false);
+  // 别名同样适用于清单判定
+  assert.equal(listContainsBrand("1. 甲\n2. Stone Media\n3. 丙", "成都市问石传媒有限公司", ["Stone Media"]), true);
+});

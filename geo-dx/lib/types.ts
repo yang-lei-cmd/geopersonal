@@ -87,6 +87,13 @@ export interface SampleCell {
   /** 题面分层与候选语义（v2 起冗余落盘，旧数据没有就是 undefined） */
   layer?: QuestionLayer;
   expectsList?: boolean;
+  /**
+   * 候选语义下的「进入候选名单」判定：
+   * - 清单型答案里，品牌必须出现在某一条枚举项内（不是正文随口一提）；
+   * - 非清单型答案退回 brandMentioned。
+   * 旧数据没有该字段 → 候选率计算时按 brandMentioned 回退。
+   */
+  candidateMention?: boolean;
   status: "ok" | "error" | "skipped";
   answer: string;
   sources: string[];
@@ -247,6 +254,8 @@ export interface CostEstimate {
 /** 提交诊断的请求 */
 export interface DiagnosisRequest {
   brandName: string;
+  /** 品牌别名（可选，逗号分隔由调用方拆好）：AI 回答里可能用简称/英文名，靠它补判定 */
+  aliases?: string[];
   officialSite?: string;
   industry?: string;
   /** 品类词（问题模板里的占位替换）；不传则用行业内置表 */
@@ -298,8 +307,10 @@ export interface CandidateStat {
   rate: RateStat;
   /** 参与计算的格子数（expectsList=true 且 status=ok） */
   cells: number;
-  /** 其中被列入候选（brandMentioned）的格子数 */
+  /** 其中被列入候选（candidateMention / brandMentioned）的格子数 */
   mentions: number;
+  /** 分平台候选率：平台来源生态差异极大，合算会掩盖问题 */
+  byEngine: Array<{ engine: EngineId; name: string; rate: RateStat; cells: number }>;
 }
 
 export interface QuestionSetFingerprint {

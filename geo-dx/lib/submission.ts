@@ -58,6 +58,10 @@ export function validateSubmission(input: unknown): Validated {
   const categoryTerm = asString(body.categoryTerm);
 
   const competitors = asStringList(body.competitors).slice(0, MAX_COMPETITORS);
+  // 品牌别名（可选）：AI 回答常用简称/英文名，最多 5 个、单个不超过品牌名上限
+  const aliases = asStringList(body.aliases)
+    .filter((alias) => alias.length >= 2 && alias.length <= MAX_BRAND)
+    .slice(0, 5);
   if (Array.isArray(body.competitors) && body.competitors.length > MAX_COMPETITORS) {
     errors.push(`竞品最多 ${MAX_COMPETITORS} 个`);
   }
@@ -96,6 +100,7 @@ export function validateSubmission(input: unknown): Validated {
   if (errors.length > 0) return { ok: false, errors };
 
   const request: DiagnosisRequest = { brandName };
+  if (aliases.length > 0) request.aliases = aliases;
   if (officialSite) request.officialSite = officialSite;
   if (industry) request.industry = industry;
   if (categoryTerm) request.categoryTerm = categoryTerm;

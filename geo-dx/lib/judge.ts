@@ -40,13 +40,19 @@ export function normalizeText(input: string): string {
     .trim();
 }
 
-/** 品牌名的几种等价写法：原文、去空白、去常见分隔符、以及「注册名去通用后缀」的核心名 */
-function brandTokens(brandName: string): string[] {
+/** 品牌名的几种等价写法：原文、去空白、去常见分隔符、「注册名去通用后缀」的核心名，以及客户自填别名 */
+function brandTokens(brandName: string, aliases: readonly string[] = []): string[] {
   const base = normalizeText(brandName);
   const compact = base.replace(/[\s·・\-—_/|.,、，。()（）]/g, "");
   const tokens = [base, compact].filter((token) => token.length > 0);
   const core = coreBrandName(compact);
   if (core) tokens.push(core);
+  for (const alias of aliases) {
+    const normalized = normalizeText(alias);
+    if (normalized.length >= 2) tokens.push(normalized);
+    const aliasCompact = normalized.replace(/[\s·・\-—_/|.,、，。()（）]/g, "");
+    if (aliasCompact.length >= 2) tokens.push(aliasCompact);
+  }
   return Array.from(new Set(tokens));
 }
 
@@ -136,9 +142,10 @@ function snippet(sentence: string): string {
  * 判定一条回答是否提及了该品牌。
  * @param answer 引擎原始回答
  * @param brandName 品牌名（客户填写，可能含空格或全角字符）
+ * @param aliases 品牌别名（可选）：AI 回答常用简称/英文名，靠它补齐判定
  */
-export function judgeBrandText(answer: string, brandName: string): MentionJudgement {
-  const tokens = brandTokens(brandName);
+export function judgeBrandText(answer: string, brandName: string, aliases: readonly string[] = []): MentionJudgement {
+  const tokens = brandTokens(brandName, aliases);
   if (!answer || tokens.length === 0) {
     return { brandMentioned: false, explicitUnknown: false, matched: [] };
   }
@@ -176,4 +183,31 @@ export function judgeBrandText(answer: string, brandName: string): MentionJudgem
     explicitUnknown: false,
     matched: substantive.slice(0, 3).map(snippet),
   };
+}
+
+/** 枚举行：`1. 2、 3) - * • （1）` 这类开头，才算"清单项" */
+const LIST_ITEM_RE = /^\s*(?:\d+[.、)）]|[（(]\d+[）)]|[-*•·])\s*/;
+
+/** 一条回答是否"清单型"：枚举行 ≥3 条（少于 3 条可能只是分段，不当清单处理） */
+export function isListAnswer(answer: string): boolean {
+  if (!answer) return false;
+  const lines = answer.split(/\r?\n/).map((line) => line.trim()).filter(Boolean);
+  const items = lines.filter((line) => LIST_ITEM_RE.test(line));
+  return items.length >= 3;
+}
+
+/**
+ * 清单型答案里，品牌是否出现在某一条枚举项内。
+ *
+ * 为什么单独判：正文里"顺便提到一句"和"被列进候选名单"是两件事——
+ * 前者算提及，后者才算候选。只对清单型答案启用（非清单型回退到 brandMentioned）。
+ */
+export function listContainsBrand(answer: string, brandName: string, aliases: readonly string[] = []): boolean {
+  const tokens = brandTokens(brandName, aliases);
+  if (!answer || tokens.length === 0) return false;
+  return answer
+    .split(/\r?\n/)
+    .map((line) => line.trim())
+    .filter((line) => LIST_ITEM_RE.test(line))
+    .some((line) => findToken(line.replace(LIST_ITEM_RE, ""), tokens) !== null);
 }

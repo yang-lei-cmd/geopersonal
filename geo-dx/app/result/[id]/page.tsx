@@ -376,6 +376,7 @@ export default async function ResultPage({
               <th>状态</th>
               <th>有效回答</th>
               <th>提及率</th>
+              <th>候选率</th>
               <th>95% 区间</th>
               <th>失败原因</th>
             </tr>
@@ -391,6 +392,13 @@ export default async function ResultPage({
                 </td>
                 <td className="num">{row.rate.n}</td>
                 <td className="num">{pct(row.rate.p)}</td>
+                <td className="num">
+                  {(() => {
+                    // 候选率按平台看：某家平台"根本不推荐你"经常被全局均值掩盖
+                    const candidateRow = report.candidate?.byEngine.find((item) => item.engine === row.engine);
+                    return candidateRow && candidateRow.cells > 0 ? pct(candidateRow.rate.p) : "—";
+                  })()}
+                </td>
                 <td className="num">
                   {row.rate.ci95 ? `${pct(row.rate.ci95[0])} – ${pct(row.rate.ci95[1])}` : "—"}
                 </td>
