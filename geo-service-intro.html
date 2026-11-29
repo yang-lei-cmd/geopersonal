@@ -2272,8 +2272,10 @@
 /* 诊断应用预热（方案B）：缩容到零的实例被提前唤醒，降低首次点击碰到 503 的概率。
    仅在页面可见时每分钟保温，用户离开即停，不产生常驻费用。 */
 (function () {
-  var APP = "https://geo-app-355778-13-1459328899.sh.run.tcloudbase.com";
-  var WARM = APP + "/api/industries?warm=1";
+  // 预热现行产品入口（旧 geo-app 已下线，预热它等于预热一个死域名）。
+  // geo-dx 是常驻单实例容器（不会缩容到零），这里只做一次轻量探活即可。
+  var APP = "https://geo-dx-355778-13-1459328899.sh.run.tcloudbase.com";
+  var WARM = APP + "/api/industries";
   var timer = null;
 
   function ping() {
@@ -2285,7 +2287,8 @@
   function start() {
     if (timer) return;
     ping();
-    timer = setInterval(ping, 60000);
+    // 常驻实例不需要每分钟保温，30 分钟一次足够发现"服务不可达"
+    timer = setInterval(ping, 1800000);
   }
 
   function stop() {
@@ -2309,11 +2312,11 @@
   // 点击「打开免费诊断」时再补一次（鼠标移到链接上也算一次提前量）
   document.addEventListener("mouseover", function (ev) {
     var el = ev.target;
-    if (el && el.closest && el.closest('a[href*="sh.run.tcloudbase.com"]')) ping();
+    if (el && el.closest && el.closest('a[href*="geo-dx-"]')) ping();
   }, true);
   document.addEventListener("click", function (ev) {
     var el = ev.target;
-    if (el && el.closest && el.closest('a[href*="sh.run.tcloudbase.com"]')) ping();
+    if (el && el.closest && el.closest('a[href*="geo-dx-"]')) ping();
   }, true);
 })();
 </script>
