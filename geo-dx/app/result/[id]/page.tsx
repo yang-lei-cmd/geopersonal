@@ -590,7 +590,7 @@ export default async function ResultPage({
               这份报告已经留过联系方式，我们会按你留下的邮箱或手机联系；不需要重复提交。
             </p>
           ) : (
-            <LeadForm jobId={report.runId} privacyVersion={PRIVACY_VERSION} />
+            <LeadForm jobId={report.runId} token={token ?? ""} privacyVersion={PRIVACY_VERSION} />
           )}
           <p className="note">
             这份报告保留 <strong>{REPORT_TTL_DAYS} 天</strong>后连同回答原文一起删除，到期链接失效、不留档。

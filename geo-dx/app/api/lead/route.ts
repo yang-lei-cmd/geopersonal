@@ -11,6 +11,7 @@ import { clientIp, hit, peek } from "@/lib/rate-limit";
 import { getJob } from "@/lib/store";
 import { fetchJobResult } from "@/lib/persist";
 import { describeUpstreamFailure } from "@/lib/upstream-failure";
+import { verifyReportToken } from "@/lib/report-token";
 
 export const dynamic = "force-dynamic";
 
@@ -28,6 +29,16 @@ export async function POST(request: Request): Promise<NextResponse> {
   }
 
   const { jobId } = validated.value;
+
+  // 留资与「看报告」同级凭据：必须带该作业的 ?t= 签名。
+  // 否则任何知道/猜到作业号的人都能给别人的报告抢注留资（先到先得去重），
+  // 受害者再提交会命中 duplicate 却以为成功了——他的联系方式从未落库。
+  const token = new URL(request.url).searchParams.get("t");
+  if (!verifyReportToken(jobId, token)) {
+    // 与报告页/状态接口一致：不区分「不存在」和「没凭据」，404 不给枚举信号
+    return NextResponse.json({ error: "作业不存在" }, { status: 404 });
+  }
+
   // 作业可能只在云端（容器重建后本地为空）：先本地、再回源。
   // 否则会出现「报告能打开、留资却 404」这种自相矛盾的状态。
   // 回源也要分「确认没有」与「取不到」：后者让客户稍后重试，而不是告诉他报告不存在。

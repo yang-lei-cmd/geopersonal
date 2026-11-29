@@ -13,7 +13,7 @@ export interface LeadCopy {
   perIpMax: number;
 }
 
-export function LeadForm({ jobId, privacyVersion }: { jobId: string; privacyVersion: string }) {
+export function LeadForm({ jobId, token, privacyVersion }: { jobId: string; token: string; privacyVersion: string }) {
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [phone, setPhone] = useState("");
@@ -27,7 +27,7 @@ export function LeadForm({ jobId, privacyVersion }: { jobId: string; privacyVers
     setBusy(true);
     setErrors([]);
     try {
-      const res = await fetch("/api/lead", {
+      const res = await fetch(`/api/lead?t=${encodeURIComponent(token)}`, {
         method: "POST",
         headers: { "content-type": "application/json" },
         body: JSON.stringify({ jobId, name, email, phone, question }),

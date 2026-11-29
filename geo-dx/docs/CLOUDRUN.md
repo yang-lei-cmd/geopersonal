@@ -58,9 +58,9 @@ node .\node_modules\tsx\dist\cli.mjs --test tests/*.test.mts
 node .\node_modules\next\dist\bin\next build
 node .\node_modules\typescript\bin\tsc --noEmit --incremental false
 
-#   ⚠️ 顺序不能反：tsc 必须在 next build 之后。
-#   本项目 tsconfig.include 含 .next/types/**/*.ts，干净检出时这些文件还不存在，
-#   先跑 tsc 会报一堆 TS6053（实测 22 条）——那不是类型错误，是 next build 才生成它们。
+#   ⚠️ 顺序：tsc 现在可以在 next build 之前跑。
+#   tsconfig.include 已去掉 .next/types/**/*.ts（类型不再依赖 next build 的产物），
+#   所以干净检出时先跑 tsc 也不会报 TS6053；顺序不再是强约束。
 #   另外 MCP deploy 返回的 buildId 可能是上一次的：判断是否上线要看
 #   getDeployRecords 里新 DeployId 的 FlowRatio 是否为 100，或直接验线上内容。
 
