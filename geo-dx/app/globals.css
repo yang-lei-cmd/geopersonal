@@ -58,6 +58,48 @@ a {
   max-width: 760px;
 }
 
+/* ---------- 站点页脚（合规信息：主体 / 备案 / 联系方式 / 隐私政策入口） ---------- */
+.site-footer {
+  border-top: 1px solid var(--line);
+  background: var(--paper-2);
+  margin-top: 48px;
+  padding: 20px 24px 28px;
+}
+
+.site-footer-inner {
+  max-width: 1080px;
+  margin: 0 auto;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px 32px;
+  justify-content: space-between;
+  align-items: flex-start;
+  font-size: 12.5px;
+  color: var(--ink-2);
+}
+
+.site-footer-col {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.site-footer-brand {
+  font-weight: 700;
+  color: var(--ink);
+}
+
+.site-footer-pending {
+  color: var(--warn);
+}
+
+@media (max-width: 640px) {
+  .site-footer-inner {
+    flex-direction: column;
+    gap: 14px;
+  }
+}
+
 .topbar {
   display: flex;
   align-items: baseline;
@@ -335,6 +377,26 @@ tr:last-child td {
 .field .hint {
   font-size: 12px;
   color: var(--ink-3);
+}
+
+/* 勾选型 label：用于隐私政策明示同意（不能继承 .field > label 的块级字重） */
+label.checkbox {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  font-size: 13px;
+  font-weight: 400;
+  color: var(--ink-2);
+  line-height: 1.5;
+  cursor: pointer;
+}
+
+label.checkbox input[type="checkbox"] {
+  width: 16px;
+  height: 16px;
+  margin: 2px 0 0;
+  flex: 0 0 auto;
+  accent-color: var(--accent);
 }
 
 input[type="text"],

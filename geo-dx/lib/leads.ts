@@ -49,7 +49,13 @@ const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
 // 国内手机号：11 位、1 开头；允许用户输入时带空格/短横线
 const PHONE_RE = /^1[3-9]\d{9}$/;
 
-/** 校验留资：宽松但要挡住明显的垃圾输入 */
+/**
+ * 校验留资：宽松但要挡住明显的垃圾输入。
+ *
+ * **必须勾选隐私同意**：这是《个人信息保护法》第 13 条"告知—同意"的技术落点。
+ * 勾选框在前端（LeadForm），服务端再校验一次——前端校验能被绕过，
+ * 只靠前端就等于"没有同意也能留资"。
+ */
 export function validateLead(raw: unknown): LeadValidation {
   const errors: string[] = [];
   if (typeof raw !== "object" || raw === null) return { ok: false, errors: ["请求体必须是对象"] };
@@ -78,6 +84,11 @@ export function validateLead(raw: unknown): LeadValidation {
 
   const question = typeof body.question === "string" ? body.question.trim() : "";
   if (question.length > 1000) errors.push("问题描述过长（最多 1000 字）");
+
+  // 明示同意：必须显式为 true 才算同意（缺字段 / 字符串 / 假值都不接受）
+  if (body.privacyAcknowledged !== true) {
+    errors.push("请先阅读并同意隐私政策");
+  }
 
   if (errors.length > 0) return { ok: false, errors };
   return { ok: true, value: { jobId, name, email, phone, question } };

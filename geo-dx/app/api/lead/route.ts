@@ -25,7 +25,9 @@ export async function POST(request: Request): Promise<NextResponse> {
 
   const validated = validateLead(body);
   if (!validated.ok) {
-    return NextResponse.json({ error: "留资信息不完整", details: validated.errors }, { status: 400 });
+    // 422 而不是 400：这是"内容不满足要求"（缺隐私同意 / 字段不全），
+    // 与"请求体根本不是 JSON"（400）不是一回事，客户端据此可以区分提示。
+    return NextResponse.json({ error: "留资信息不完整", details: validated.errors }, { status: 422 });
   }
 
   const { jobId } = validated.value;

@@ -78,6 +78,23 @@ Move-Item E:\geo\.geo-dx-env.local.bak E:\geo\geo-dx\.env.local
    （验证 `GEO_RESULT_SECRET` 没换、云端归档能回源）
 3. `/api/health` 的 `status` 仍为 `ok`
 
+发版后**必检三件（环境变量）**（少一条等于线上带着隐患）：
+
+4. **`GEO_RESULT_GUARD` 未设置**（或 ≠ `0`）：只有它等于 `0` 时报告签名校验才恒真。
+   调试态部署到公网 = 任何人都能凭作业号打开别人的报告。
+   核对方式：`/api/health` 应为正常态；部署后手工请求一个**不带 `?t=`** 的 `/result/<id>`，必须 404。
+5. **`GEO_RESULT_SECRET` 已配置**（非空、且是固定值）：它是报告链接签名的密钥。
+   **每次发版换掉它 = 所有历史报告链接立刻失效**（客户已保存的链接全打不开）。
+   核对方式：`/api/health` 的 `secretConfigured` 为 `true`；发版前后的旧链接都要 200。
+6. **`GEO_ADMIN_TOKEN` 是长随机串**（≥32 位、随机、不是 `123456`/`admin` 这类可猜值）：
+   它是后台与历史页的唯一凭据。弱口令等于把客户名单公开。
+   核对方式：未登录访问 `/admin` 必须跳转登录页（check-deploy 已覆盖）。
+
+> 补充：`GEO_OPERATOR_NAME` / `GEO_OPERATOR_ICP` / `GEO_OPERATOR_CONTACT_EMAIL` /
+> `GEO_OPERATOR_CONTACT_PHONE` / `GEO_PUBLIC_BRAND_NAME` 决定对外页脚与隐私政策里的
+> **运营主体、ICP 备案号与联系方式**（合规硬要求：个人信息保护法第 17 条 / 网络安全法第 21、48 条）。
+> 未配置时页面会显式显示"待公示"（而不是留白），部署前应确认这几个值已给到并写入环境变量。
+
 ### 3.2 镜像 tag 规则（回滚要用）
 
 `<服务名>-<三位序号>-<YYYYMMDDHHMMSS>`，例：

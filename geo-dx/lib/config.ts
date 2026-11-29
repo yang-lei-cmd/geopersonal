@@ -58,3 +58,18 @@ export const LEAD_TTL_DAYS = 90;
 
 /** 隐私说明版本：改了隐私措辞必须改这个号，报告页会显示 */
 export const PRIVACY_VERSION = "2026-11-27.v1";
+
+/**
+ * 对外合规信息（个人信息保护法第 17 条 / 网络安全法第 21、48 条）。
+ *
+ * 为什么要做成环境变量而不是写死：运营主体全称、ICP 备案号会随主体变更，
+ * 写死在代码里就会"换主体忘了改页面"。这里集中一处，部署时用环境变量覆盖；
+ * **没配置时页面会明确显示"待公示"，而不是静默留空或写假信息**——
+ * 静默留空等于对外页面上没有主体信息，那正是要避免的合规缺口。
+ */
+export const OPERATOR_NAME = (process.env.GEO_OPERATOR_NAME ?? "").trim();
+export const OPERATOR_ICP = (process.env.GEO_OPERATOR_ICP ?? "").trim();
+export const OPERATOR_CONTACT_EMAIL = (process.env.GEO_OPERATOR_CONTACT_EMAIL ?? "").trim();
+export const OPERATOR_CONTACT_PHONE = (process.env.GEO_OPERATOR_CONTACT_PHONE ?? "").trim();
+/** 对外品牌名（页脚与隐私政策里显示的服务名） */
+export const PUBLIC_BRAND_NAME = (process.env.GEO_PUBLIC_BRAND_NAME ?? "geo·dx AI 可见度诊断").trim();

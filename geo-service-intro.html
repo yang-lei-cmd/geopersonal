@@ -2156,8 +2156,36 @@
 <script>(function () {
   'use strict';
 
-  // Theme options live in assets/themes.json; render.mjs writes the controls
-  // into the HTML statically, so this file only wires up behaviour.
+  // 对外提案页：归藏模板的「配色 / 字体」编辑器浮层整块移除（不是隐藏）。
+  // 审计要求：光用 display:none 隐藏 DOM，等于把「可点、可改样式、可注入外部样式表」
+  // 的编辑器留在客户页面上——客户看不到，但攻击面还在（applyFont 会 createElement('link')
+  // 把 href 里的地址变成外部样式表请求）。所以这里连 DOM 一起删掉。
+  (function stripEditor() {
+    var fab = document.querySelector('.hf-fab');
+    if (fab && fab.parentNode) fab.parentNode.removeChild(fab);
+    ['hf-settings-toggle', 'hf-settings-dropdown'].forEach(function (id) {
+      var node = document.getElementById(id);
+      if (node && node.parentNode) node.parentNode.removeChild(node);
+    });
+    document.querySelectorAll('.hf-swatch, .hf-font-option').forEach(function (el) {
+      if (el.parentNode) el.parentNode.removeChild(el);
+    });
+    // 外部样式表注入路径：data-hf-font 的 link 一律不创建
+    var origCreate = document.createElement.bind(document);
+    document.createElement = function (tag) {
+      var el = origCreate(tag);
+      if (String(tag).toLowerCase() === 'link') {
+        Object.defineProperty(el, 'href', {
+          set: function () {},
+          get: function () {
+            return '';
+          },
+        });
+      }
+      return el;
+    };
+  })();
+
   const style = document.documentElement.dataset.hfStyle || 'swiss';
   const $ = (id) => document.getElementById(id);
   // Per page: a reader's choice on one page (or a brand page's palette) doesn't leak into other pages
@@ -2176,13 +2204,8 @@
 
   // PDF / long-image export is no longer in the page: the model runs scripts/export.mjs.
 
-  document.getElementById('hf-settings-toggle').addEventListener('click', (e) => {
-    e.stopPropagation();
-    const dd = document.getElementById('hf-settings-dropdown');
-    const wasOpen = dd.classList.contains('open');
-    closeAllDropdowns();
-    if (!wasOpen) dd.classList.add('open');
-  });
+  // 对外提案页没有设置浮层（已在上方 stripEditor 里整块移除），所以这里不再绑定它的点击。
+  // 保留这段代码是为了模板可回滚：若将来重新启用编辑器，把绑定补回来即可。
 
   // ── Theme switching ──
   // Every palette is a [data-theme] block in the inlined design-system CSS; a swatch only
@@ -2237,29 +2260,9 @@
   else window.addEventListener('load', () => setTimeout(eagerImages, 800));
 
   // ── Editable text ──
-  const editableSelectors = [
-    '.hero h1',
-    '.hero-subtitle',
-    '.hero-cover h1',
-    '.hero-cover .hero-subtitle',
-    '.section h2',
-    '.section h3',
-    '.section p',
-    '.section li',
-    '.pullquote p',
-    '.pullquote-swiss .pq-content p',
-    '.highlight-card p',
-    '.highlight-swiss .hl-body p',
-    '.def-card-body',
-    '.def-card-swiss .dc-body',
-    '.process-title',
-    '.process-desc',
-    '.aside-content p',
-    '.summary-item-title',
-    '.summary-item-desc',
-    'blockquote p',
-    'td',
-  ];
+  // 对外提案页：不让客户改文案（contenteditable 会让访客改标题再截图外传，
+  // 也可能被用来在页面上注入钓鱼内容）。编辑器语义整体移除。
+  const editableSelectors = [];
   editableSelectors.forEach(sel => {
     document.querySelectorAll(sel).forEach(el => {
       el.setAttribute('contenteditable', 'true');
@@ -2273,9 +2276,10 @@
    仅在页面可见时每分钟保温，用户离开即停，不产生常驻费用。 */
 (function () {
   // 预热现行产品入口（旧 geo-app 已下线，预热它等于预热一个死域名）。
-  // geo-dx 是常驻单实例容器（不会缩容到零），这里只做一次轻量探活即可。
+  // 打 /api/health 而不是 /api/industries：后者是业务数据接口，公网可无限拉，
+  // 拿它当"唤醒器"等于给放大攻击开门。
   var APP = "https://geo-dx-355778-13-1459328899.sh.run.tcloudbase.com";
-  var WARM = APP + "/api/industries";
+  var WARM = APP + "/api/health";
   var timer = null;
 
   function ping() {
@@ -2320,7 +2324,8 @@
   }, true);
 })();
 </script>
-<style>/* 对外提案页：隐藏归藏模板的「配色 / 字体」设置浮层与触发按钮，避免客户看到编辑器 UI */
+<style>/* 对外提案页：归藏模板的「配色 / 字体」设置浮层与触发按钮已由脚本整块移除 DOM，
+   这里保留 CSS 兜底（防止脚本未执行时露出编辑器 UI）。 */
 .hf-fab, #hf-settings-toggle, #hf-settings-dropdown { display: none !important; visibility: hidden !important; }</style>
 </body>
 </html>

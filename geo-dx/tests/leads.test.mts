@@ -13,7 +13,7 @@ const { validateLead, createLead, leadsForJob, purgeExpiredLeads, listLeads } = 
 const JOB = "dx_20261127000000_abc123";
 
 test("留资校验：邮箱或手机至少一项，格式不对要拦住", () => {
-  const bad = validateLead({ jobId: JOB, name: "", email: "not-an-email" });
+  const bad = validateLead({ jobId: JOB, name: "", email: "not-an-email", privacyAcknowledged: true });
   assert.equal(bad.ok, false);
   if (!bad.ok) {
     assert.ok(bad.errors.some((e) => e.includes("姓名")));
@@ -21,23 +21,44 @@ test("留资校验：邮箱或手机至少一项，格式不对要拦住", () =>
   }
 
   // 两者都空 → 明确要求填一项
-  const neither = validateLead({ jobId: JOB, name: "张三" });
+  const neither = validateLead({ jobId: JOB, name: "张三", privacyAcknowledged: true });
   assert.equal(neither.ok, false);
   if (!neither.ok) assert.ok(neither.errors.some((e) => e.includes("至少一项")));
 
   // 手机号格式不对
-  const badPhone = validateLead({ jobId: JOB, name: "张三", phone: "12345" });
+  const badPhone = validateLead({ jobId: JOB, name: "张三", phone: "12345", privacyAcknowledged: true });
   assert.equal(badPhone.ok, false);
 
-  const longQuestion = validateLead({ jobId: JOB, name: "张三", email: "a@b.com", question: "x".repeat(1001) });
+  const longQuestion = validateLead({
+    jobId: JOB,
+    name: "张三",
+    email: "a@b.com",
+    question: "x".repeat(1001),
+    privacyAcknowledged: true,
+  });
   assert.equal(longQuestion.ok, false);
 
-  const badJob = validateLead({ jobId: "junk", name: "张三", email: "a@b.com" });
+  const badJob = validateLead({ jobId: "junk", name: "张三", email: "a@b.com", privacyAcknowledged: true });
   assert.equal(badJob.ok, false);
 });
 
+test("留资校验：必须明示同意隐私政策（缺字段/字符串/假值都不接受）", () => {
+  const missing = validateLead({ jobId: JOB, name: "张三", email: "a@b.com" });
+  assert.equal(missing.ok, false);
+  if (!missing.ok) assert.ok(missing.errors.some((e) => e.includes("隐私政策")));
+
+  const asString = validateLead({ jobId: JOB, name: "张三", email: "a@b.com", privacyAcknowledged: "true" });
+  assert.equal(asString.ok, false);
+
+  const asFalse = validateLead({ jobId: JOB, name: "张三", email: "a@b.com", privacyAcknowledged: false });
+  assert.equal(asFalse.ok, false);
+
+  const ok = validateLead({ jobId: JOB, name: "张三", email: "a@b.com", privacyAcknowledged: true });
+  assert.equal(ok.ok, true);
+});
+
 test("留资校验：只填手机号也合法（去空格/短横线）", () => {
-  const ok = validateLead({ jobId: JOB, name: "张三", phone: "138 0013 8000" });
+  const ok = validateLead({ jobId: JOB, name: "张三", phone: "138 0013 8000", privacyAcknowledged: true });
   assert.equal(ok.ok, true);
   if (ok.ok) {
     assert.equal(ok.value.phone, "13800138000");
@@ -46,7 +67,13 @@ test("留资校验：只填手机号也合法（去空格/短横线）", () => {
 });
 
 test("留资校验：合法输入通过并去掉首尾空格", () => {
-  const ok = validateLead({ jobId: JOB, name: "  张三 ", email: " zhang@company.com ", question: " 先修哪项？ " });
+  const ok = validateLead({
+    jobId: JOB,
+    name: "  张三 ",
+    email: " zhang@company.com ",
+    question: " 先修哪项？ ",
+    privacyAcknowledged: true,
+  });
   assert.equal(ok.ok, true);
   if (ok.ok) {
     assert.equal(ok.value.name, "张三");

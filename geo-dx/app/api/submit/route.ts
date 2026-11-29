@@ -169,7 +169,13 @@ export async function POST(request: Request): Promise<NextResponse> {
       { status: 202, headers: { "Cache-Control": "no-store" } },
     );
   } catch (error) {
-    return NextResponse.json({ error: (error as Error).message }, { status: 500 });
+    // 原文只进服务端日志，不回给客户端：异常 message 可能带内部路径/上游原文，
+    // 回显等于把实现细节与第三方响应透给公网访客（全仓唯一漏网的 500 分支）。
+    console.error("[submit] 提交失败：", error);
+    return NextResponse.json(
+      { error: "提交失败，请稍后重试", code: "SUBMIT_FAILED" },
+      { status: 500 },
+    );
   } finally {
     // 无论成功失败都要释放占位，否则一次异常会把该邮箱永久卡在「提交中」
     if (FREE_MODE && verifiedEmail) emailInFlight.delete(verifiedEmail);

@@ -8,6 +8,7 @@
 // 提交成功后就地变成「已提交」，不跳转、不再骚扰。
 // ============================================================
 import { useState } from "react";
+import Link from "next/link";
 
 export interface LeadCopy {
   perIpMax: number;
@@ -18,6 +19,7 @@ export function LeadForm({ jobId, token, privacyVersion }: { jobId: string; toke
   const [email, setEmail] = useState("");
   const [phone, setPhone] = useState("");
   const [question, setQuestion] = useState("");
+  const [privacyAcknowledged, setPrivacyAcknowledged] = useState(false);
   const [busy, setBusy] = useState(false);
   const [errors, setErrors] = useState<string[]>([]);
   const [done, setDone] = useState(false);
@@ -30,7 +32,7 @@ export function LeadForm({ jobId, token, privacyVersion }: { jobId: string; toke
       const res = await fetch(`/api/lead?t=${encodeURIComponent(token)}`, {
         method: "POST",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({ jobId, name, email, phone, question }),
+        body: JSON.stringify({ jobId, name, email, phone, question, privacyAcknowledged }),
       });
       const data = await res.json();
       if (!res.ok) {
@@ -104,7 +106,20 @@ export function LeadForm({ jobId, token, privacyVersion }: { jobId: string; toke
           ))}
         </ul>
       )}
-      <button onClick={submit} disabled={busy || !name.trim() || !contactFilled}>
+      <div className="field">
+        <label className="checkbox" htmlFor="lead-privacy">
+          <input
+            id="lead-privacy"
+            type="checkbox"
+            checked={privacyAcknowledged}
+            onChange={(event) => setPrivacyAcknowledged(event.target.checked)}
+          />
+          <span>
+            我已阅读并同意 <Link href="/privacy">隐私政策</Link>（{privacyVersion}），同意本服务按该政策处理上述信息。
+          </span>
+        </label>
+      </div>
+      <button onClick={submit} disabled={busy || !name.trim() || !contactFilled || !privacyAcknowledged}>
         {busy ? "提交中…" : "提交联系方式"}
       </button>
     </div>

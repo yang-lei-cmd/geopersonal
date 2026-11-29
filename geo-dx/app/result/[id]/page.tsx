@@ -594,7 +594,7 @@ export default async function ResultPage({
           )}
           <p className="note">
             这份报告保留 <strong>{REPORT_TTL_DAYS} 天</strong>后连同回答原文一起删除，到期链接失效、不留档。
-            诊断只回答「此刻模型怎么谈你」，不承诺排名，也不把提及率换算成客户数或销售额。
+            留资信息保留 90 天后自动删除。诊断只回答「此刻模型怎么谈你」，不承诺排名，也不把提及率换算成客户数或销售额。
           </p>
         </div>
       )}
