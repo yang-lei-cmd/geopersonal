@@ -56,8 +56,11 @@ export const REPORT_TTL_DAYS = intEnv("GEO_REPORT_TTL_DAYS", 30);
 /** 留资保留天数 */
 export const LEAD_TTL_DAYS = 90;
 
-/** 隐私说明版本：改了隐私措辞必须改这个号，报告页会显示 */
-export const PRIVACY_VERSION = "2026-11-27.v1";
+/**
+ * 隐私说明版本：改了隐私措辞必须改这个号，报告页与隐私政策页会显示。
+ * 2026-11-29.v1：首次落地隐私政策正文（收集项/用途/共享/保留期与删除方式/权利）。
+ */
+export const PRIVACY_VERSION = "2026-11-29.v1";
 
 /**
  * 对外合规信息（个人信息保护法第 17 条 / 网络安全法第 21、48 条）。
