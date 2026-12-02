@@ -1,0 +1,7 @@
+{
+  "identity": {"uuid": "e03aaf04-52b8-468c-bb37-54743eadbe33"},
+  "tasks": {
+    "20261202-1259-3a54-geo项目知识库整理": {"category": "资料整理", "created": "2026-12-02 12:59:28", "creator": "e03aaf04-52b8-468c-bb37-54743eadbe33", "creator_name": "阿雷", "finished": null, "owner": "e03aaf04-52b8-468c-bb37-54743eadbe33", "owner_name": "阿雷", "started": "2026-12-02 12:59:28", "status": "doing", "tags": ["知识库", "GEO", "SOP", "资源整理", "基线数据"], "title": "GEO项目知识库整理", "updated": "2026-12-02 12:59:28", "worklog": "worklog/202612/02-1259-3a54-geo项目知识库整理.md"}
+  },
+  "version": "20261022000000"
+}
